@@ -172,4 +172,4 @@ MIT.
 
 ---
 
-*Built on top of the [Research Radar](https://distillarium.app#research-radar) — [Automate Capture's](https://automate-capture.com) autonomous research-to-product pipeline. The reference Needle Spirit was distilled from a Show HN paper the Radar surfaced in May 2026.*
+*Built on top of the [Research Radar](https://distillarium.app#research-radar) — [Automate Capture's](https://automate-capture.co) autonomous research-to-product pipeline. The reference Needle Spirit was distilled from a Show HN paper the Radar surfaced in May 2026.*
