@@ -1,250 +1,298 @@
-<!--
-  This is the top-level README that will land at
-  github.com/Lumi-node/distillarium/README.md
-
-  Move it to the root of the public repo (above distillery_pkg/, site/, etc.)
-  when you push.
--->
-
 <h1 align="center">
-  <img src="site/public/favicon.svg" width="64" height="64" alt="alembic" /><br/>
+  <img src="https://raw.githubusercontent.com/Lumi-node/distillarium/master/site/public/favicon.svg" width="64" height="64" alt="Distillarium logo, a small pixel-art flask" /><br/>
   Distillarium
 </h1>
 
 <p align="center">
-  <strong>Distill any task into a pocket-sized Spirit. Pure model. No API.</strong>
+  <strong>Distillarium trains a small model for one narrow job, such as choosing a tool call, on examples that a large hosted model writes, so the job can run locally without the large model's API.</strong>
 </p>
 
 <p align="center">
   <a href="https://pypi.org/project/distillarium/"><img src="https://img.shields.io/pypi/v/distillarium.svg?color=e8c547&label=pypi" alt="PyPI"/></a>
   <a href="https://pypi.org/project/distillarium/"><img src="https://img.shields.io/pypi/pyversions/distillarium.svg?color=ffa432" alt="Python"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-6abe30.svg" alt="MIT"/></a>
+  <a href="https://github.com/Lumi-node/distillarium/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-6abe30.svg" alt="MIT"/></a>
   <a href="https://distillarium.app"><img src="https://img.shields.io/badge/site-distillarium.app-c97d3b.svg" alt="Site"/></a>
 </p>
 
+**Status:** alpha (0.1). One task is implemented, tool calling, and Gemini is the only teacher.
+The reference model's scores come from 100 held-out examples written by the same teacher; no
+public benchmark has been run.
+
 <p align="center">
-  <a href="https://distillarium.app">Site</a> ·
-  <a href="https://distillarium.app/cellar">The Cellar</a> ·
-  <a href="https://distillarium.app/docs">Docs</a> ·
-  <a href="https://distillarium.app/cellar/needle">Reference Spirit: Needle</a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Lumi-node/distillarium/master/docs/assets/figures/pipeline-dark.svg">
+    <img src="https://raw.githubusercontent.com/Lumi-node/distillarium/master/docs/assets/figures/pipeline-light.svg" alt="One run of the Needle recipe. The teacher, Gemini 2.5 Flash, writes 1,000 example requests with the right tool call for each: this is the Mash. 900 of them train a new small model in the Still. The result is the Spirit, a 20.7-million-parameter model. Its Proof is its tool-name accuracy on the 100 held-out examples. Bottling exports it as a PyTorch or ONNX file, which runs without the teacher." width="792">
+  </picture>
 </p>
 
----
+A pipeline step that sends the same narrow request to a hosted model many times a day, such as
+choosing which tool to call, pays for every call and needs the provider to be up. Distillarium
+replaces that step with a small model of its own. A large model (the **teacher**) writes labelled
+examples of the task; a new small model (the **student**) is trained on them from scratch, scored
+on examples it did not train on, and exported. The student sees only the examples, never the
+teacher's weights or probabilities. The project names each stage after distilling spirits, and
+the figure gives the plain meaning of each name. One model has been made this way and scored:
+Needle, for tool calling ([results](#results-needle-the-reference-spirit)).
 
-## What it is
+## Try it
 
-`distillarium` is an open-source Python toolkit that **distills a teacher LLM** (Gemini, Claude, GPT) **into a tiny, deployable, task-specific model** — what we call a **Spirit**. Spirits run on CPU, edge, or browser with **zero API dependency at inference**.
-
-Three commands:
+The teacher is Gemini, so a Google API key is needed. The recipe files are in this repository,
+not in the package. The package installs as `distillarium`; its command is `distillery`.
 
 ```bash
-pip install distillarium
-
-distillery distill recipes/needle.tool-calling-v1.yaml
-distillery bottle spirits/needle.pt --format onnx
+pip install "distillarium[gemini]"
+git clone https://github.com/Lumi-node/distillarium
+cd distillarium
+export GOOGLE_API_KEY=...
+distillery distill distillery_pkg/recipes/needle.tool-calling-v1.yaml
 ```
 
-That's it. You hand it a teacher API key and a task spec; it hands back a 20–50M parameter model that runs anywhere.
+The run asks Gemini for 10 examples at a time until it has 1,000 and writes them to
+`spirits/mash_needle_tool-calling.jsonl`. It then trains the student (on a GPU if PyTorch finds
+one, otherwise on the CPU), prints the Tasting Notes (tool-name accuracy, exact-call accuracy,
+argument-key F1 and four sample predictions) and saves the Spirit as
+`spirits/needle_tool-calling.pt`. The recipe's header comment puts one run at about 27 minutes
+and about $0.30 of Gemini usage.
 
-## Why distillation, not fine-tuning
+Then:
 
-| | LoRA / fine-tuning | **Distillation (distillarium)** |
+```bash
+distillery cellar                                             # list the Spirits in spirits/
+distillery taste spirits/needle_tool-calling.pt --mash new_examples.jsonl
+pip install "distillarium[onnx]"
+distillery bottle spirits/needle_tool-calling.pt --format onnx   # writes spirits/needle.tool-calling.onnx
+```
+
+`taste` scores a Spirit on a file of new examples in the same format as the Mash: one JSON object
+per line with `utterance`, `tools` and `target_call`. Do not taste on the Mash the Spirit was
+trained from; 900 of its examples are training data.
+
+## How it works
+
+**The recipe** is one YAML file that sets every stage: the teacher, how many examples to make,
+the student's size, the split, the training run and the tasting. The reference recipe is
+[`distillery_pkg/recipes/needle.tool-calling-v1.yaml`](distillery_pkg/recipes/needle.tool-calling-v1.yaml).
+
+**The teacher writes the Mash.** For each call, the Gemini teacher picks 3 to 6 tools from a
+catalogue of 15 (`send_message`, `set_timer`, `get_weather`, `transfer_money` and others, in
+[`teacher/gemini.py`](distillery_pkg/src/distillarium/teacher/gemini.py)) and asks for 10
+realistic requests with the correct call for each, about one in five chaining two calls. Each
+example is a request, the tools offered, and the call.
+
+**The Still trains a new student.** A WordPiece tokenizer is trained on the Mash, then a small
+transformer is trained from random weights on 90% of the examples. Each of its layers attends to
+the request and the call written so far, attends to the names, descriptions and parameters of the
+tools on offer, and has a gated feed-forward (GLU) block
+([`engine/core.py`](distillery_pkg/src/distillarium/engine/core.py)).
+
+**Tasting gives the Proof.** For each held-out request the Spirit writes a call, sampling only
+tokens that can appear in JSON, and the call is compared with the teacher's. Tool-name accuracy
+counts the right tool; exact-call accuracy needs every argument right as well; argument-key F1
+scores the argument names. The Proof is the tool-name accuracy times 100.
+
+**Bottling exports it.** `pytorch` writes one `.pt` file with the weights, tokenizer, recipe and
+scores. `onnx` writes the network alone (inputs `input_ids` and `schema_ids`, output `logits`);
+the tokenizer and the decoding loop stay in the Python package. These are the two formats the
+code implements.
+
+### A small model or a fine-tune
+
+Fine-tuning, full or with LoRA, adapts an existing model and keeps its size, so the result needs
+the same hardware as the base model. Distillarium trains a new model of the size the recipe sets,
+20.7 million parameters for Needle, that does one task. The price is generality: a Spirit does
+only the task in its recipe, and it can only be as good as the teacher's examples. It does not
+suit open-ended generation or multi-step reasoning.
+
+## Results: Needle, the reference Spirit
+
+Needle picks a tool call for a request from the 3 to 6 tools offered. It follows
+[cactus-compute/needle](https://github.com/cactus-compute/needle), which distilled Gemini tool
+calling into a small model.
+
+| | Needle | Recorded in |
 |---|---|---|
-| Final model size | 7B+ (same as base) | **5M–50M** |
-| Inference target | GPU | **CPU, edge, browser** |
-| API dependency at inference | Sometimes (for hosted base) | **Zero** |
-| Cost at inference | $$$ per call | **$0** |
-| Cold start | Seconds | **Milliseconds** |
-| Best for | Generalist capability extension | **Single-task production** |
+| Teacher | `gemini-2.5-flash`, temperature 0.9 | recipe |
+| Mash | 1,000 examples: 900 for training, 100 held out | recipe |
+| Student | 8 layers, width 384, 6 attention heads; 20.7M parameters | recipe; `site/src/data/cellar.json` |
+| Training | 8 epochs, batch 16, learning rate 3e-4 | recipe |
+| Tool-name accuracy (Proof) | 78% | `site/src/data/cellar.json` |
+| Argument-key F1 | 0.73 (precision 0.85, recall 0.64) | `site/src/data/cellar.json` |
+| Exact-call accuracy | 3% | `site/src/data/cellar.json` |
+| Cost and time of one run | about $0.30 of Gemini usage, about 27 minutes | recipe header comment |
 
-## A real example: Needle
+"Recipe" is [`distillery_pkg/recipes/needle.tool-calling-v1.yaml`](distillery_pkg/recipes/needle.tool-calling-v1.yaml).
 
-The reference Spirit shipped at v0.1 — an attention-only 20.7M transformer that does function calling.
+Conditions:
 
-| | Value |
-|---|---|
-| Teacher | `gemini-2.5-flash` |
-| Compression | ~72,000× (1.5T → 20.7M params) |
-| Distillation cost | **$0.30** (Gemini Flash) |
-| Distillation time | **27 minutes** on a single RTX 5090 |
-| Final loss | 0.71 (over 8 epochs) |
-| Tool-name accuracy | **78%** on held-out cuts |
-| Arg-key F1 | 0.73 (p=0.85, r=0.64) |
-| Final size on disk | 249 MB (PyTorch) |
-| Inference target | CPU, ~45ms median latency |
+- The 100 held-out examples were written by the same teacher as the training data. The scores
+  measure agreement with Gemini on Gemini's own synthetic requests, not accuracy on real users'
+  requests. Where an example chains two calls, only the first is scored.
+- One run. At 100 examples a 95% interval around 78% runs from about 69% to 85%, and the tasting
+  samples its output at temperature 0.7, so a re-run gives a somewhat different score.
+- The repository holds no run log. The scores are recorded in the site's catalogue
+  ([`site/src/data/cellar.json`](site/src/data/cellar.json)), and the recipe's header comment
+  gives a Proof of 67 for the same recipe.
+- Argument values are the weak point: exact-call accuracy is 3%. The project attributes this to
+  the WordPiece tokenizer, which puts spaces between word pieces when it decodes JSON values.
 
-📜 [Full Tasting Notes for Needle →](https://distillarium.app/cellar/needle)
+Not measured: a public benchmark (a loader for the Berkeley Function Calling Leaderboard is in
+[`tasting/bfcl.py`](distillery_pkg/src/distillarium/tasting/bfcl.py), with no score yet); the
+teacher's own score on the held-out examples; speed or memory on a CPU; an ONNX export of Needle.
 
-## The distillation vocabulary
+The file offered for download on the site's [Needle page](https://distillarium.app/cellar/needle),
+`needle-0.1.0.pt` (249 MB), is a training checkpoint: weights, optimizer state and loss history,
+without the tokenizer or the recipe. `load_spirit` and `distillery taste` cannot open it. To get a
+Needle Spirit, run the recipe.
 
-Every concept in `distillarium` maps to something real in distilling.
+## Reference
 
-| Term | What it means in ML |
-|---|---|
-| **Spirit** | The trained, bottled model (the output) |
-| **Mash** | Seed corpus the teacher generates training data from |
-| **Recipe** | YAML config — teacher, mash, student arch, cuts, still, tasting, bottling |
-| **The Still** | The training run |
-| **Cuts** | Train / eval / test data splits |
-| **Heads / Hearts / Tails** | Discarded noise / kept core / borderline cases |
-| **Proof** | Held-out accuracy. The higher the proof, the more concentrated. |
-| **Tasting Notes** | Auto-generated eval report — strengths, weaknesses, failure cases |
-| **Aging in Casks** | Continued training, fine-tuning, RLHF refresh |
-| **Bottling** | Export to ONNX, GGUF, or browser-WASM |
-| **The Cellar** | Library of Spirits (public or private) |
-
-## Quick start
+### Install
 
 ```bash
-# 1. Install
-pip install distillarium[gemini]
-
-# 2. Set a teacher key (any provider — Gemini Flash is cheapest)
-export GOOGLE_API_KEY=your-key
-
-# 3. Distill — uses the reference Needle recipe
-distillery distill recipes/needle.tool-calling-v1.yaml
-
-# 4. Inspect your local Cellar
-distillery cellar
-
-# 5. Re-taste against fresh held-out data
-distillery taste spirits/needle.pt --mash held_out.jsonl
-
-# 6. Bottle for deployment (ONNX, GGUF, WASM)
-distillery bottle spirits/needle.pt --format onnx
+pip install distillarium            # core: PyTorch, Transformers, tokenizers
+pip install "distillarium[gemini]"  # the Gemini teacher (google-genai)
+pip install "distillarium[onnx]"    # ONNX bottling (onnx, onnxruntime)
 ```
 
-Expected on a single GPU: ~30 minutes, ~$0.30 in teacher API, 70–80° proof on tool calling.
+Python 3.10 or later. PyPI has 0.1.1; this repository is at 0.1.2, which adds the teacher
+baseline and the regression check to `taste()` and the BFCL loader. To use 0.1.2, install from
+the clone: `pip install -e "./distillery_pkg[gemini]"`.
 
-## Python API
+### Command line
+
+| Command | What it does |
+|---|---|
+| `distillery distill RECIPE [--out DIR] [--mash FILE] [--quiet]` | Make the Mash (or reuse `--mash`), train, taste, save `DIR/<name>.pt` (default `spirits/`) |
+| `distillery taste SPIRIT --mash FILE [-n N] [--json]` | Score a Spirit on up to N examples from FILE (default 100) |
+| `distillery bottle SPIRIT [--format pytorch\|onnx] [--out PATH]` | Export a Spirit |
+| `distillery cellar [--dir DIR]` | List the Spirits in DIR (default `spirits/`) with Proof, parameter count and final loss |
+
+### Python API
 
 ```python
-from distillarium import Recipe, distill, taste, bottle
+from distillarium import Recipe, bottle, distill, taste
 
-# Load a recipe
-recipe = Recipe.from_file("recipes/needle.tool-calling-v1.yaml")
+recipe = Recipe.from_file("distillery_pkg/recipes/needle.tool-calling-v1.yaml")
 
-# Distill
-spirit = distill(recipe)
+spirit = distill(recipe, out_dir="spirits/")  # makes the Mash, trains, tastes
+print(spirit.proof, spirit.metrics["arg_key_f1"])
+spirit.save("spirits/needle.pt")
 
-# Taste (held-out eval)
-notes = taste(spirit, eval_data_path="held_out.jsonl", held_out=100)
-print(notes)
-# {'tool_name_accuracy': 0.78, 'arg_key_f1': 0.73, ...}
+notes = taste(spirit, eval_data_path="new_examples.jsonl", held_out=100)
+print(notes["tool_name_accuracy"], notes["exact_call_accuracy"])
 
-# Bottle (export)
-bottle(spirit, format="onnx", out="spirits/needle.onnx")
+bottle(spirit, format="onnx", out="spirits/needle.onnx")  # needs distillarium[onnx]
 ```
 
-## Repo structure
+`load_spirit(path)` reads a saved Spirit back. In 0.1.2, `taste(..., teacher="gemini")` also
+scores the teacher on the same examples, and `previous=` flags metrics that got worse since an
+earlier run.
+
+### The distillation vocabulary
+
+| Term | Meaning |
+|---|---|
+| **Recipe** | The YAML file that sets the teacher, Mash, student, cuts, Still, tasting and bottling |
+| **Teacher** | The large model that writes the examples (Gemini in 0.1) |
+| **Mash** | The training examples the teacher writes: a JSONL file of requests, tools offered and calls |
+| **Cuts** | The split of the Mash into training and held-out examples (90 / 10 for Needle) |
+| **The Still** | The training run |
+| **Spirit** | The trained small model, saved with its tokenizer, recipe and scores |
+| **Tasting Notes** | The evaluation: the metrics and sample predictions on held-out examples |
+| **Proof** | The headline score times 100: tool-name accuracy for tool calling |
+| **Bottling** | Export to a `.pt` file or to ONNX |
+| **The Cellar** | A collection of Spirits: `spirits/` locally, or the [catalogue on the site](https://distillarium.app/cellar) |
+
+The site's glossary also names the cuts **Hearts** (training examples), **Heads** (held-out
+examples) and **Tails** (hard cases set aside for review), and uses **Aging in Casks** for
+continued training on a new Mash. Tails and Aging are not in the code yet.
+
+### The Cellar
+
+The site's Cellar lists Needle and three more Spirits: PII Guard, Claimant and Routor. Those three
+are plans: their recipes and weights are not in this repository, and their listed scores are not
+measurements.
+
+### Repository layout
 
 ```
 distillarium/
-├── distillery_pkg/             ← the Python package (published as `distillarium`)
+├── distillery_pkg/             the Python package, published as `distillarium`
 │   ├── pyproject.toml
 │   ├── src/distillarium/
-│   │   ├── engine/             ← attention-only transformer + tokenizer + trainer
-│   │   ├── teacher/            ← pluggable teacher backends (Gemini, more coming)
-│   │   ├── tasting/            ← evaluator + Tasting Notes generator
-│   │   ├── bottling/           ← exporters (ONNX in v0.1, GGUF in v0.2)
-│   │   ├── cli.py              ← `distillery distill | taste | bottle` commands
-│   │   └── pipeline.py         ← high-level distill() / taste() / bottle()
-│   ├── recipes/                ← reference recipes
+│   │   ├── engine/             student transformer, tokenizer, trainer, decoding
+│   │   ├── teacher/            teacher backends (Gemini)
+│   │   ├── tasting/            evaluator, BFCL loader
+│   │   ├── bottling/           exporters (PyTorch, ONNX)
+│   │   ├── cli.py              the `distillery` command
+│   │   └── pipeline.py         distill(), taste(), bottle()
+│   ├── recipes/                reference recipes
 │   ├── tests/
-│   └── release.sh              ← local PyPI release helper
-│
-├── site/                       ← Astro 5 site (distillarium.app)
-│   ├── src/
-│   │   ├── layouts/Base.astro
-│   │   ├── components/         ← StillCanvas, BottleCard
-│   │   ├── data/cellar.json    ← static catalog of public Spirits
-│   │   ├── pages/
-│   │   │   ├── index.astro     ← landing page with live distillation animation
-│   │   │   ├── cellar/         ← bottle grid + dynamic spirit detail pages
-│   │   │   └── docs.astro
-│   │   └── styles/global.css
-│   └── wrangler.toml           ← Cloudflare Pages config
-│
-├── recipes/                    ← community recipe library (forkable)
-│
+│   └── release.sh              local PyPI release helper
+├── site/                       Astro site for distillarium.app
+│   ├── src/data/cellar.json    the catalogue of Spirits shown on the site
+│   ├── src/pages/              landing page, cellar, docs, how, why, glossary, use cases
+│   └── wrangler.toml           Cloudflare Pages configuration
+├── docs/assets/figures/        README figures and the script that draws them
 ├── .github/workflows/
-│   ├── deploy-site.yml         ← auto-deploys site/ to Cloudflare Pages on push
-│   └── publish-pypi.yml        ← auto-publishes package on `v*.*.*` tag
-│
-├── DEPLOY.md                   ← end-to-end deployment playbook
-├── LICENSE                     ← MIT
-└── README.md                   ← you are here
+│   ├── deploy-site.yml         builds site/ and deploys it to Cloudflare Pages
+│   └── publish-pypi.yml        publishes the package on a `v*.*.*` tag
+└── DEPLOY.md                   deployment playbook for the site and the package
 ```
 
-## The Cellar — featured Spirits
-
-| Spirit | Task | Teacher | Params | Proof | Size |
-|---|---|---|---|---|---|
-| [Needle](https://distillarium.app/cellar/needle) | Tool calling | Gemini 2.5 Flash | 20.7M | 78° | 249 MB |
-| [PII Guard](https://distillarium.app/cellar/pii-guard) | Privacy / compliance | Claude Sonnet 4.6 | 14M | 82° | 56 MB |
-| [Claimant](https://distillarium.app/cellar/claimant) | Fact checking | Gemini 2.5 Pro | 32M | 91° | 128 MB |
-| [Routor](https://distillarium.app/cellar/routor) | Intent classification | Claude Sonnet 4.6 | 8M | 74° | 32 MB |
-
-Click any Spirit for full Tasting Notes, the Recipe that produced it, and download links.
-
-## Contributing a Spirit to the public Cellar
-
-1. Fork this repo
-2. Write your recipe at `recipes/<your-spirit-name>.yaml`
-3. Run `distillery distill recipes/<your-spirit-name>.yaml` locally
-4. Verify it passes its own Tasting Notes (`distillery taste`)
-5. Add an entry to `site/src/data/cellar.json` with your stats + R2 download URL
-6. Open a PR with the Spirit's `.pt` file (or a link to where it's hosted)
-
-Every Spirit ships with **honest** Tasting Notes including failure cases. We auto-generate them; we don't hide weaknesses.
-
-## What's coming
-
-- ✅ v0.1 — Tool-calling Spirits via Gemini (this release)
-- 🚧 v0.2 — Claude teacher, GGUF export, byte-level BPE tokenizer
-- 🚧 v0.3 — Classification Spirits, RAG-routing Spirits
-- 🚧 v0.4 — Quantization-aware distillation
-- 🚧 v0.5 — Browser-WASM bottling (run Spirits in the browser)
-- 🚧 v1.0 — Hosted distillation as a service (free tier)
-
-## Status
-
-**v0.1** is a working alpha. The engine produces real, evaluable models — but argument-value accuracy (`exact_call_accuracy`) is still the weak spot pending byte-level tokenizer + more training data. Use it for prototypes; production work needs v0.2+.
-
-## Development
+### Development
 
 ```bash
-# Clone
 git clone https://github.com/Lumi-node/distillarium
 cd distillarium
 
-# Install package editable
-pip install -e ./distillery_pkg[gemini,dev]
+# Install the package editable
+pip install -e "./distillery_pkg[gemini,dev]"
 
-# Run tests
+# Run the tests
 cd distillery_pkg && pytest tests/ -p no:anchorpy
 
-# Build site locally
-cd ../site && npm install && npm run dev    # → http://localhost:4321
+# Build the site locally
+cd ../site && npm install && npm run dev    # http://localhost:4321
 
 # Release a new package version
 cd ../distillery_pkg
-# bump pyproject.toml version, then:
+# bump the version in pyproject.toml, then:
 ./release.sh check        # build + twine check (no upload)
 ./release.sh test         # publish to TestPyPI
-./release.sh publish      # publish to real PyPI (with confirmation prompt)
+./release.sh publish      # publish to PyPI (asks for confirmation)
 ```
 
-See [DEPLOY.md](DEPLOY.md) for the full Cloudflare Pages + R2 deployment playbook.
+See [DEPLOY.md](DEPLOY.md) for the Cloudflare Pages and R2 deployment playbook, and
+[CONTRIBUTING.md](CONTRIBUTING.md) for pull requests.
+
+### Contributing a Spirit to the public Cellar
+
+1. Fork this repository.
+2. Write a recipe at `distillery_pkg/recipes/<your-spirit-name>.yaml`.
+3. Run `distillery distill distillery_pkg/recipes/<your-spirit-name>.yaml`.
+4. Taste it on examples it was not trained on (`distillery taste`).
+5. Add an entry to `site/src/data/cellar.json` with its scores and a download URL.
+6. Open a pull request with the Spirit's `.pt` file, or a link to where it is hosted.
+
+An entry should list the Spirit's scores and sample predictions, failures included, as Needle's
+does.
+
+### Roadmap
+
+Plans, not done:
+
+- 0.2: Claude teacher, GGUF export, byte-level BPE tokenizer (for argument values)
+- 0.3: classification Spirits, RAG-routing Spirits
+- 0.4: quantization-aware distillation
+- 0.5: browser (WebAssembly) bottling
+- 1.0: hosted distillation as a service
 
 ## License
 
 MIT. See [LICENSE](LICENSE).
 
 ## Citing
-
-If `distillarium` helps a paper or production system, a citation is appreciated but not required:
 
 ```bibtex
 @software{distillarium2026,
@@ -254,12 +302,3 @@ If `distillarium` helps a paper or production system, a citation is appreciated 
   url    = {https://distillarium.app}
 }
 ```
-
----
-
-<p align="center">
-  Built on top of an autonomous research-to-product pipeline that surfaces<br/>
-  interesting work from arXiv, Hacker News, and GitHub daily.<br/>
-  The first reference Spirit (<a href="https://distillarium.app/cellar/needle">Needle</a>)
-  started life as a Show HN paper.
-</p>
