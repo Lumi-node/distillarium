@@ -41,6 +41,8 @@ class Spirit:
 
     def save(self, path: str | Path) -> Path:
         """Save the Spirit as a single .pt file (PyTorch native)."""
+        from distillarium import __version__
+
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
@@ -59,7 +61,7 @@ class Spirit:
                 "metrics": self.metrics,
                 "loss_curve": self.loss_curve,
                 "n_params": self.n_params,
-                "distillarium_version": "0.1.0",
+                "distillarium_version": __version__,
             },
             path,
         )
@@ -79,12 +81,148 @@ class Spirit:
             return {"hf_files": files, "vocab_size": self.tokenizer.vocab_size}
 
 
-def load_spirit(path: str | Path) -> Spirit:
-    """Load a saved Spirit from a .pt file."""
+def _torch_load(path: Path) -> dict:
+    """Read a checkpoint on CPU. Tensors and plain containers only, first.
+
+    The tensors-only reader cannot run code stored in the file, which matters
+    for a checkpoint downloaded from the internet. Files with other pickled
+    objects fall back to the full reader, with a warning.
+    """
+    import pickle
+    import warnings
+
+    try:
+        return torch.load(path, weights_only=True, map_location="cpu")
+    except pickle.UnpicklingError:
+        warnings.warn(
+            f"{path} holds objects the tensors-only reader refuses; loading it "
+            "with the full pickle reader. Do this only for files you trust.",
+            stacklevel=3,
+        )
+        return torch.load(path, weights_only=False, map_location="cpu")
+
+
+def _config_from_state_dict(state: dict) -> dict:
+    """Read vocab size, width, depth and context length off the weight shapes.
+
+    The number of attention heads is not stored in any shape, so it is not
+    returned here.
+    """
+    try:
+        vocab_size, d_model = state["tok_emb.weight"].shape
+        max_seq_len = state["pos_emb.weight"].shape[0]
+    except KeyError as e:
+        raise ValueError(
+            f"model_state_dict has no {e.args[0]!r}: not a distillarium student"
+        ) from None
+    layer_ids = {
+        int(k.split(".")[1]) for k in state if k.startswith("layers.")
+    }
+    return {
+        "vocab_size": int(vocab_size),
+        "d_model": int(d_model),
+        "max_seq_len": int(max_seq_len),
+        "n_layers": len(layer_ids),
+    }
+
+
+def _as_tokenizer(tokenizer, vocab_size: int) -> FunctionCallTokenizer:
+    """Accept a FunctionCallTokenizer, or a path to a Hugging Face tokenizer
+    folder (or its tokenizer.json), and check it against the model."""
+    if tokenizer is None:
+        import warnings
+
+        warnings.warn(
+            "No tokenizer was given and the checkpoint holds none: the model "
+            "loads, but text cannot be encoded or decoded until a tokenizer "
+            "trained on the original Mash is supplied.",
+            stacklevel=3,
+        )
+        return FunctionCallTokenizer(vocab_size=vocab_size)
+    if not isinstance(tokenizer, FunctionCallTokenizer):
+        from transformers import PreTrainedTokenizerFast
+
+        tp = Path(tokenizer)
+        hf = (
+            PreTrainedTokenizerFast(
+                tokenizer_file=str(tp),
+                unk_token="[UNK]", pad_token="[PAD]", cls_token="[CLS]",
+                sep_token="[SEP]", mask_token="[MASK]",
+            )
+            if tp.is_file()
+            else PreTrainedTokenizerFast.from_pretrained(tp)
+        )
+        tokenizer = FunctionCallTokenizer(vocab_size=hf.vocab_size)
+        tokenizer._tokenizer = hf
+        tokenizer._trained = True
+    if tokenizer.get_vocab_size() != vocab_size:
+        raise ValueError(
+            f"tokenizer has {tokenizer.get_vocab_size()} tokens but the model "
+            f"was trained with {vocab_size}"
+        )
+    return tokenizer
+
+
+def load_spirit(
+    path: str | Path,
+    recipe: Recipe | dict | str | Path | None = None,
+    tokenizer: FunctionCallTokenizer | str | Path | None = None,
+) -> Spirit:
+    """Load a Spirit from a .pt file, onto the CPU.
+
+    Two file layouts are read:
+
+    * A Spirit written by ``Spirit.save`` (``distillery distill``): weights,
+      model config, recipe, tokenizer and scores in one file. ``recipe`` and
+      ``tokenizer`` are not needed.
+    * A training checkpoint written by ``FunctionCallTrainer.save_checkpoint``
+      (the ``needle-0.1.0.pt`` offered on the site): weights, optimizer state
+      and loss history only. The recipe is needed, because the head count is
+      not stored in the weights; pass the recipe the model was trained with
+      (a Recipe, a dict or a YAML path). The tokenizer is not in the file
+      either. Pass the one trained on the original Mash, or the loaded model
+      cannot read text.
+    """
     path = Path(path)
-    ckpt = torch.load(path, weights_only=False)
-    recipe = Recipe.from_dict(ckpt["recipe"])
-    mc = ckpt["model_config"]
+    ckpt = _torch_load(path)
+
+    if "model_config" not in ckpt:
+        # Training checkpoint: weights only.
+        if "model_state_dict" not in ckpt:
+            raise ValueError(f"{path} is not a Spirit or a training checkpoint")
+        if recipe is None:
+            raise ValueError(
+                f"{path} is a training checkpoint (weights, optimizer state and "
+                "loss history): it holds no recipe and no tokenizer. Pass "
+                "load_spirit(path, recipe=..., tokenizer=...) with the recipe "
+                "it was trained with."
+            )
+        if isinstance(recipe, (str, Path)):
+            recipe = Recipe.from_file(recipe)
+        elif isinstance(recipe, dict):
+            recipe = Recipe.from_dict(recipe)
+        mc = _config_from_state_dict(ckpt["model_state_dict"])
+        st = recipe.student
+        for key, want in (("d_model", st.d_model), ("n_layers", st.n_layers),
+                          ("max_seq_len", st.max_seq_len)):
+            if mc[key] != want:
+                raise ValueError(
+                    f"recipe says {key}={want} but the weights have {mc[key]}"
+                )
+        mc["n_heads"] = st.n_heads
+        ckpt = {
+            "name": recipe.name,
+            "recipe": recipe.to_dict(),
+            "model_config": mc,
+            "model_state_dict": ckpt["model_state_dict"],
+            "loss_curve": ckpt.get("loss_history", []),
+        }
+        tokenizer = _as_tokenizer(tokenizer, mc["vocab_size"])
+    else:
+        recipe = Recipe.from_dict(ckpt["recipe"])
+        mc = ckpt["model_config"]
+        tokenizer = _deserialize_tokenizer(ckpt.get("tokenizer_state", {}))
+
     model = AttentionOnlyTransformer(
         vocab_size=mc["vocab_size"],
         d_model=mc["d_model"],
@@ -95,8 +233,6 @@ def load_spirit(path: str | Path) -> Spirit:
     model.load_state_dict(ckpt["model_state_dict"])
     model.eval()
 
-    tokenizer = _deserialize_tokenizer(ckpt.get("tokenizer_state", {}))
-
     return Spirit(
         name=ckpt.get("name", path.stem),
         recipe=recipe,
@@ -104,7 +240,7 @@ def load_spirit(path: str | Path) -> Spirit:
         tokenizer=tokenizer,
         metrics=ckpt.get("metrics", {}),
         loss_curve=ckpt.get("loss_curve", []),
-        n_params=ckpt.get("n_params", 0),
+        n_params=ckpt.get("n_params") or model.count_parameters(),
     )
 
 
