@@ -1,12 +1,21 @@
-# needle.tool-calling-v1 — reference Spirit for tool calling
+# needle.tool-calling-v1 — reference recipe for the Needle tool-calling Spirit
 #
-# Reproduces the 67-proof Needle Spirit:
-#   - 1000 (utt, tools, call) triples from Gemini 2.5 Flash
-#   - 20.7M attention-only transformer with GLU instead of FFN
-#   - ~27 min wall time, ~$0.30 in Gemini API
+#   - 1000 (utterance, tools, call) examples from Gemini 2.5 Flash
+#   - 20.7M-parameter transformer: self-attention, cross-attention to the offered
+#     tools and a GLU block per layer
+#   - ~27 min wall time and ~$0.30 of Gemini usage, as noted by the recipe's author
+#     (no run log is kept in the repository)
+#
+# Recorded scores for one run of this recipe (100 held-out examples, same teacher):
+#   - site/src/data/cellar.json: tool-name accuracy 78 (Proof 78), arg-key F1 0.729,
+#     exact-call accuracy 0.03, final loss 0.732.
+#   - Earlier versions of this header said "67-proof". Nothing in the repository
+#     records which run produced 67 or 78, so the two are not reconciled. The
+#     checkpoint offered for download ends at loss 0.707, which matches neither
+#     the 0.732 above nor a stated run.
 #
 # Run:
-#   distillery distill recipes/needle.tool-calling-v1.yaml
+#   distillery distill distillery_pkg/recipes/needle.tool-calling-v1.yaml
 
 name: needle.tool-calling
 version: 1

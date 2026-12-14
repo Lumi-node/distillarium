@@ -130,8 +130,12 @@ Conditions:
 - One run. At 100 examples a 95% interval around 78% runs from about 69% to 85%, and the tasting
   samples its output at temperature 0.7, so a re-run gives a somewhat different score.
 - The repository holds no run log. The scores are recorded in the site's catalogue
-  ([`site/src/data/cellar.json`](site/src/data/cellar.json)), and the recipe's header comment
-  gives a Proof of 67 for the same recipe.
+  ([`site/src/data/cellar.json`](site/src/data/cellar.json)). An earlier version of the recipe's
+  header comment gave a Proof of 67 for the same recipe; the repository does not say which run
+  produced 67 or 78, so the two are not reconciled and the header now states 78 as recorded
+  with that caveat. The checkpoint offered for download ends at a training loss of 0.707, while
+  the catalogue records 0.732 for the final epoch, so the download may come from a different
+  run than the scores.
 - Argument values are the weak point: exact-call accuracy is 3%. The project attributes this to
   the WordPiece tokenizer, which puts spaces between word pieces when it decodes JSON values.
 
@@ -140,9 +144,24 @@ Not measured: a public benchmark (a loader for the Berkeley Function Calling Lea
 teacher's own score on the held-out examples; speed or memory on a CPU; an ONNX export of Needle.
 
 The file offered for download on the site's [Needle page](https://distillarium.app/cellar/needle),
-`needle-0.1.0.pt` (249 MB), is a training checkpoint: weights, optimizer state and loss history,
-without the tokenizer or the recipe. `load_spirit` and `distillery taste` cannot open it. To get a
-Needle Spirit, run the recipe.
+`needle-0.1.0.pt` (249 MB), is a training checkpoint written by `FunctionCallTrainer.save_checkpoint`:
+weights (20,742,144 parameters, vocabulary 3,482), optimizer state and loss history. It has no
+tokenizer and no recipe, and the number of attention heads is not stored in the weights.
+`distillery taste` and `distillery cellar` cannot open it. In 0.1.2 `load_spirit` can load its
+weights onto the CPU when given the recipe (6 heads for Needle):
+
+```python
+from distillarium import load_spirit
+
+spirit = load_spirit("needle-0.1.0.pt", recipe="distillery_pkg/recipes/needle.tool-calling-v1.yaml")
+```
+
+The model then runs, but text cannot be encoded or decoded, because the tokenizer was trained on
+the original Mash and is not in the file or the repository. Passing `tokenizer=` (a
+`FunctionCallTokenizer` or a saved Hugging Face tokenizer folder with the same 3,482 tokens)
+completes it. The repository has no such tokenizer, so no Needle prediction on text has been
+made from this file. To get a working Needle Spirit, run the recipe, or publish the tokenizer or a
+`Spirit.save` file for this model.
 
 ## Reference
 
@@ -155,8 +174,10 @@ pip install "distillarium[onnx]"    # ONNX bottling (onnx, onnxruntime)
 ```
 
 Python 3.10 or later. PyPI has 0.1.1; this repository is at 0.1.2, which adds the teacher
-baseline and the regression check to `taste()` and the BFCL loader. To use 0.1.2, install from
-the clone: `pip install -e "./distillery_pkg[gemini]"`.
+baseline and the regression check to `taste()`, the BFCL loader, loading of training checkpoints
+in `load_spirit`, and an ONNX export that works with current PyTorch (see
+[CHANGELOG.md](CHANGELOG.md)). To use 0.1.2 before it is on PyPI, install from the clone:
+`pip install -e "./distillery_pkg[gemini]"`.
 
 ### Command line
 
@@ -184,7 +205,7 @@ print(notes["tool_name_accuracy"], notes["exact_call_accuracy"])
 bottle(spirit, format="onnx", out="spirits/needle.onnx")  # needs distillarium[onnx]
 ```
 
-`load_spirit(path)` reads a saved Spirit back. In 0.1.2, `taste(..., teacher="gemini")` also
+`load_spirit(path)` reads a saved Spirit back (and, with `recipe=`, a training checkpoint, as above). In 0.1.2, `taste(..., teacher="gemini")` also
 scores the teacher on the same examples, and `previous=` flags metrics that got worse since an
 earlier run.
 
@@ -192,7 +213,7 @@ earlier run.
 
 | Term | Meaning |
 |---|---|
-| **Recipe** | The YAML file that sets the teacher, Mash, student, cuts, Still, tasting and bottling |
+| **Recipe** | The YAML file that sets the teacher, Mash, student, cuts, Still and tasting. The fields `teacher.temperature`, `still.optimizer`, `still.grad_clip`, `tasting.metrics`, `tasting.decode` and `bottling` are stored but not read: the code uses temperature 0.9 for the teacher, AdamW, gradient clipping at 1.0, temperature 0.7 when tasting, and the format given on the command line |
 | **Teacher** | The large model that writes the examples (Gemini in 0.1) |
 | **Mash** | The training examples the teacher writes: a JSONL file of requests, tools offered and calls |
 | **Cuts** | The split of the Mash into training and held-out examples (90 / 10 for Needle) |
@@ -257,11 +278,19 @@ cd ../site && npm install && npm run dev    # http://localhost:4321
 
 # Release a new package version
 cd ../distillery_pkg
-# bump the version in pyproject.toml, then:
+# bump the version in pyproject.toml and src/distillarium/__init__.py, then:
 ./release.sh check        # build + twine check (no upload)
 ./release.sh test         # publish to TestPyPI
 ./release.sh publish      # publish to PyPI (asks for confirmation)
 ```
+
+Pushing a tag such as `v0.1.2` also publishes, through `.github/workflows/publish-pypi.yml`
+(PyPI Trusted Publishing, environment `pypi`). PyPI shows `distillery_pkg/README.md`, which is a
+copy of this file with absolute links; refresh it before a release.
+
+The ONNX export uses PyTorch's TorchScript exporter, which recent PyTorch releases mark as
+deprecated. On a machine with many cores, a tiny CPU run can take minutes unless
+`OMP_NUM_THREADS` is set (for example to 4).
 
 See [DEPLOY.md](DEPLOY.md) for the Cloudflare Pages and R2 deployment playbook, and
 [CONTRIBUTING.md](CONTRIBUTING.md) for pull requests.
@@ -296,7 +325,7 @@ MIT. See [LICENSE](LICENSE).
 
 ```bibtex
 @software{distillarium2026,
-  title  = {Distillarium: Distill any task into a pocket-sized Spirit},
+  title  = {Distillarium: train a small model for one narrow task from a large model's examples},
   author = {The Distillery},
   year   = {2026},
   url    = {https://distillarium.app}

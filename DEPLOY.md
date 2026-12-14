@@ -23,8 +23,8 @@ End-to-end steps to take the repo from local → public.
 | Secret | Used by |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | `.github/workflows/deploy-site.yml` for auto-deploys |
-| `PYPI_API_TOKEN` | `.github/workflows/publish-pypi.yml` on tag push (paste the same value as `DISTILLARIUM_PYPI_KEY`) |
-| `TEST_PYPI_API_TOKEN` | Optional — for `workflow_dispatch` test runs |
+
+`publish-pypi.yml` uses PyPI Trusted Publishing and needs no PyPI secret in GitHub (see Step 6).
 
 ## Step 1 — Generate the Cloudflare API token
 
@@ -84,35 +84,34 @@ Two options:
 2. Settings → **Public Access** → **Connect to public domain**:
    - Custom domain: `r2.distillarium.app`
    - Cloudflare auto-issues TLS cert + DNS
-3. Upload Needle Spirit via dashboard or CLI:
+3. Upload the Needle checkpoint via dashboard or CLI:
    ```bash
-   wrangler r2 object put distillery-spirits/needle-0.1.0.pt \
-     --file=lab_builds/hn-48111896/checkpoints/needle_1k.pt
+   wrangler r2 object put distillery-spirits/needle-0.1.0.pt --file=<path to needle-0.1.0.pt>
    ```
-4. Update `site/src/data/cellar.json` — set `downloads.pytorch.url`:
-   ```json
-   "url": "https://r2.distillarium.app/needle-0.1.0.pt"
-   ```
+4. Update `site/src/data/cellar.json` — set `downloads.pytorch.url`. The live site uses the bucket's
+   public `r2.dev` URL; `https://r2.distillarium.app/needle-0.1.0.pt` answered 401 on 2026-12-14,
+   so the custom domain is not public yet.
 
-## Step 6 — Generate PyPI tokens for CI publishing
+## Step 6 — Register the Trusted Publisher for CI publishing
 
-1. https://pypi.org/manage/account/token/ → **Add API token**
-   - Token name: `distillarium-github-actions`
-   - Scope: project `distillarium`
-   - Copy the token (starts with `pypi-`)
-   - Add to GitHub Secrets as `PYPI_API_TOKEN`
-2. Same for https://test.pypi.org/manage/account/token/ → `TEST_PYPI_API_TOKEN`
+`.github/workflows/publish-pypi.yml` publishes through PyPI Trusted Publishing (OIDC). No token is stored in GitHub.
+
+1. https://pypi.org/manage/project/distillarium/settings/publishing/ → add a publisher:
+   owner `Lumi-node`, repository `distillarium`, workflow `publish-pypi.yml`, environment `pypi`.
+2. Create a GitHub environment named `pypi` (Settings → Environments). Add required reviewers
+   there if a tag push should wait for approval.
+3. For TestPyPI runs, the same on test.pypi.org with environment `testpypi`.
 
 ## Step 7 — Push to GitHub
 
 ```bash
 cd /media/lumi-node/Storage2/research-radar
 git remote add origin git@github.com:Lumi-node/distillarium.git
-git push -u origin main
+git push -u origin master
 ```
 
 After push:
-- `.github/workflows/deploy-site.yml` deploys the Astro site on every push to `site/**`
+- `.github/workflows/deploy-site.yml` is set to run on pushes to a branch named `main`, and the default branch is `master`, so it does not run on a push to `master` until the trigger is changed
 - `.github/workflows/publish-pypi.yml` publishes to PyPI on every tag matching `v*.*.*`
 
 ## Releasing a new version
@@ -142,7 +141,8 @@ git commit -am "bump distillarium to v0.1.1"
 
 # Tag and push — triggers .github/workflows/publish-pypi.yml
 git tag v0.1.1
-git push origin main --tags
+git push origin master
+git push origin v0.1.1
 ```
 
 > **PyPI quirk:** a published version can be yanked but never republished. Always

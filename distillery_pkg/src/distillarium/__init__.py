@@ -1,4 +1,4 @@
-"""distillarium — Distill any task into a pocket-sized Spirit. Pure model. No API.
+"""distillarium: train a small model for one narrow task on examples written by a large model.
 
 Public API:
     Recipe        — YAML-loaded distillation config

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "distillarium"
 version = "0.1.2"
-description = "Distill any task into a pocket-sized Spirit. Pure model. No API."
+description = "Train a small model for one narrow task, such as choosing a tool call, on examples written by a large model."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
