@@ -6,6 +6,7 @@ GGUF and browser-WASM are planned for v0.2.
 
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 
 
@@ -35,6 +36,12 @@ def bottle_onnx(spirit, out: str | Path) -> Path:
     dummy_input = torch.zeros(1, seq_len, dtype=torch.long)
     dummy_schema = torch.zeros(1, schema_len, dtype=torch.long)
 
+    # torch >= 2.9 exports through torch.export by default, which needs the
+    # extra `onnxscript` package. The TorchScript exporter needs only `onnx`.
+    export_kwargs = {}
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        export_kwargs["dynamo"] = False
+
     torch.onnx.export(
         model,
         (dummy_input, dummy_schema),
@@ -47,5 +54,6 @@ def bottle_onnx(spirit, out: str | Path) -> Path:
             "logits": {0: "batch", 1: "seq"},
         },
         opset_version=17,
+        **export_kwargs,
     )
     return out
