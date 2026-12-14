@@ -7,25 +7,25 @@ import cellar from "../data/cellar.json";
 const featured = cellar.slice(0, 4);
 ---
 <Base
-  title="The Distillery — Replace your AI pipeline. Keep the one step that matters."
-  description="Most production AI pipelines chain 6 frontier LLM calls. Only one actually needs a 1.5T model. Distill the other five into 20M-param Spirits — same outputs, 56% cheaper, 52% faster, 1 vendor instead of 6."
+  title="The Distillery — a small model for one narrow job"
+  description="Distillarium trains a small model for one narrow job, such as choosing a tool call, on examples that a large hosted model writes, so the job can run locally without that model's API."
 >
   <section class="hero wrap">
     <div class="hero-left">
-      <h1 class="pixel-h">Replace your AI pipeline. Keep the <span class="accent">one step that matters.</span></h1>
+      <h1 class="pixel-h">Train a small model for <span class="accent">one narrow job.</span></h1>
       <p class="tagline">
-        Production agent pipelines chain 6 frontier LLM calls — intent, routing, PII, classification, generation, validation. Only one of those (the generation) actually needs a 1.5T model.
+        A large hosted model (the teacher) writes labelled examples of a narrow task, such as choosing which tool to call. Distillarium trains a new small model (a Spirit) on them, scores it on examples it did not train on, and exports it. The Spirit then runs without the teacher.
         <br/><br/>
-        <strong>Distill the other five into 20M-param Spirits</strong> that run on CPU for $0. Same outputs. <strong>−56% cost, −52% latency, 1 vendor instead of 6.</strong>
+        <strong>One Spirit exists so far: Needle, for tool calling.</strong> It picked the right tool on 78 of 100 held-out examples written by the same teacher (one run, no public benchmark yet).
       </p>
       <div class="actions">
         <a href="/why" class="btn">See the pipeline math</a>
         <a href="/cellar" class="btn btn-secondary">Browse the Cellar</a>
       </div>
       <div class="stat-row">
-        <div class="stat"><div class="num">−56%</div><div class="label">cost per pipeline turn</div></div>
-        <div class="stat"><div class="num">−52%</div><div class="label">end-to-end latency</div></div>
-        <div class="stat"><div class="num">$0.30</div><div class="label">to distill a Spirit</div></div>
+        <div class="stat"><div class="num">78%</div><div class="label">tool-name accuracy, 100 held-out examples, one run</div></div>
+        <div class="stat"><div class="num">3%</div><div class="label">exact-call accuracy: argument values are the weak point</div></div>
+        <div class="stat"><div class="num">20.7M</div><div class="label">parameters</div></div>
       </div>
     </div>
     <div class="hero-right">
@@ -37,92 +37,45 @@ const featured = cellar.slice(0, 4);
   <!-- WHY TEAMS USE IT — compound AI pitch            -->
   <!-- =============================================== -->
   <section class="flow wrap" id="why-teams">
-    <h2 class="pixel-h section-title">💡 Why teams use it</h2>
-    <p class="section-sub">Your agent pipeline is probably 6 frontier LLM calls. <strong>Most of them don't need to be.</strong> Distill the narrow tasks into pocket-sized Spirits and keep the frontier LLM for the one step where reasoning actually happens.</p>
-
-    <div class="compound">
-      <div class="compound-col">
-        <div class="compound-label before">Before — all frontier</div>
-        <ul class="pipeline">
-          <li><span class="step-dot bad"></span> intent classifier · $0.005 · 400ms</li>
-          <li><span class="step-dot bad"></span> PII redactor · $0.005 · 400ms</li>
-          <li><span class="step-dot bad"></span> urgency scorer · $0.005 · 400ms</li>
-          <li><span class="step-dot bad"></span> agent router · $0.005 · 400ms</li>
-          <li><span class="step-dot bad"></span> response gen · $0.020 · 1500ms</li>
-          <li><span class="step-dot bad"></span> tone validator · $0.005 · 400ms</li>
-        </ul>
-        <div class="compound-total bad">
-          <strong>$0.045</strong> · 3,500 ms · 6 vendors
-        </div>
-      </div>
-
-      <div class="compound-arrow">
-        <div class="arrow-chevrons">
-          <span>▶</span><span>▶</span><span>▶</span>
-        </div>
-        <div class="arrow-label">distill 5<br/>keep 1</div>
-      </div>
-
-      <div class="compound-col">
-        <div class="compound-label after">After — compound AI</div>
-        <ul class="pipeline">
-          <li><span class="step-dot good"></span> 🍾 intent Spirit · $0 · 30ms</li>
-          <li><span class="step-dot good"></span> 🍾 PII Spirit · $0 · 30ms</li>
-          <li><span class="step-dot good"></span> 🍾 urgency Spirit · $0 · 30ms</li>
-          <li><span class="step-dot good"></span> 🍾 router Spirit · $0 · 50ms</li>
-          <li><span class="step-dot mid"></span> Frontier LLM · $0.020 · 1500ms</li>
-          <li><span class="step-dot good"></span> 🍾 tone Spirit · $0 · 30ms</li>
-        </ul>
-        <div class="compound-total good">
-          <strong>$0.020</strong> · 1,670 ms · 1 vendor
-        </div>
-      </div>
-    </div>
-
-    <div class="compound-delta">
-      <div class="delta-stat"><div class="dn">−56%</div><div class="dl">cost / call</div></div>
-      <div class="delta-stat"><div class="dn">−52%</div><div class="dl">latency</div></div>
-      <div class="delta-stat"><div class="dn">−83%</div><div class="dl">vendor lock-in</div></div>
-      <div class="delta-stat"><div class="dn">$9M/yr</div><div class="dl">saved at 1M conv/day</div></div>
-    </div>
-
+    <h2 class="pixel-h section-title">When it fits</h2>
+    <p class="section-sub">A pipeline step that sends the same narrow request to a hosted model many times a day pays for every call and needs the provider to be up. If the step is narrow, repeated and has a checkable answer, a small model trained on the hosted model's own examples can replace it, at the cost of generality.</p>
     <p style="margin-top: 20px; text-align: center;">
-      <a href="/why" class="btn btn-ghost">See the full pipeline replacement story →</a>
+      <a href="/why" class="btn btn-ghost">When to distill and when not to →</a>
     </p>
   </section>
 
   <section class="flow wrap" id="flow">
     <h2 class="pixel-h section-title">⚗ The Process</h2>
-    <p class="section-sub">A real distillation, in our language. Each step maps to something concrete in the engine.</p>
+    <p class="section-sub">The five stages of one run, named after distilling. Each maps to something in the code.</p>
     <div class="steps">
       <div class="step">
         <span class="ico">🌾</span>
         <div class="name">The Mash</div>
-        <div class="desc">Define a task. Seed prompts the teacher riffs on to build the corpus.</div>
+        <div class="desc">The teacher writes requests with the right tool call for each. 10 per call, 1,000 for Needle.</div>
         <div class="glossary">= training data</div>
       </div>
       <div class="step">
         <span class="ico">📜</span>
         <div class="name">The Recipe</div>
-        <div class="desc">Pick teacher, student arch, eval criteria. Save it. Fork it.</div>
+        <div class="desc">One YAML file: teacher, student size, split, training settings, tasting. Save it. Fork it.</div>
         <div class="glossary">= versioned config</div>
       </div>
       <div class="step">
         <span class="ico">🔥</span>
         <div class="name">The Still</div>
-        <div class="desc">Train. Live progress, loss curve, drip counter — all real.</div>
+        <div class="desc">Trains the student from random weights and prints the loss per epoch.</div>
         <div class="glossary">= the training run</div>
       </div>
       <div class="step">
         <span class="ico">📝</span>
         <div class="name">Tasting Notes</div>
-        <div class="desc">Auto eval report: strengths, weaknesses, failure cases, deltas.</div>
+        <div class="desc">Scores the Spirit on held-out examples and prints sample predictions, hits and misses.</div>
         <div class="glossary">= held-out metrics</div>
       </div>
       <div class="step">
         <span class="ico">🍾</span>
         <div class="name">Bottling</div>
-        <div class="desc">Export to ONNX, GGUF, or WASM. Signed and deployable.</div>
+        <div class="desc">Export to a .pt file or to ONNX. GGUF and WASM are planned.</div>
         <div class="glossary">= deployment artifact</div>
       </div>
     </div>
@@ -130,26 +83,27 @@ const featured = cellar.slice(0, 4);
 
   <section class="flow wrap" id="install">
     <h2 class="pixel-h section-title">▶ Try It</h2>
-    <p class="section-sub">Install the CLI and distill your first Spirit. About 30 minutes on a single GPU, ~$0.30 in teacher API.</p>
-<pre><span class="com"># Install</span>
-pip install distillarium[gemini]
+    <p class="section-sub">Install the package, clone the repository for the recipe, and distill Needle. It needs a Google API key for the teacher. The recipe header records about 27 minutes and about $0.30 of Gemini usage for one run.</p>
+<pre><span class="com"># Install (the package is distillarium; the command is distillery)</span>
+pip install "distillarium[gemini]"
+git clone https://github.com/Lumi-node/distillarium &amp;&amp; cd distillarium
 
-<span class="com"># Distill — uses GOOGLE_API_KEY from env</span>
-distillery distill recipes/needle.tool-calling-v1.yaml
+<span class="com"># Distill: uses GOOGLE_API_KEY from the environment</span>
+distillery distill distillery_pkg/recipes/needle.tool-calling-v1.yaml
 
-<span class="com"># Inspect your local Cellar</span>
+<span class="com"># List the Spirits in spirits/</span>
 distillery cellar
 
-<span class="com"># Re-taste against fresh held-out data</span>
-distillery taste spirits/needle.pt --mash held_out.jsonl
+<span class="com"># Score a Spirit on examples it was not trained on</span>
+distillery taste spirits/needle_tool-calling.pt --mash held_out.jsonl
 
-<span class="com"># Bottle for deployment (ONNX, GGUF, WASM)</span>
-distillery bottle spirits/needle.pt --format onnx</pre>
+<span class="com"># Export to ONNX (needs: pip install "distillarium[onnx]")</span>
+distillery bottle spirits/needle_tool-calling.pt --format onnx</pre>
   </section>
 
   <section class="flow wrap" id="cellar">
     <h2 class="pixel-h section-title">🍾 The Cellar</h2>
-    <p class="section-sub">Browse and fork community Spirits. Every one ships with full Tasting Notes.</p>
+    <p class="section-sub">Needle is the one Spirit with recorded scores. The other three are plans with no recipe or weights.</p>
     <div class="cellar">
       {featured.map((s) => (
         <BottleCard
@@ -161,6 +115,7 @@ distillery bottle spirits/needle.pt --format onnx</pre>
           paramsM={s.params_m}
           color={s.color}
           author={s.author}
+          planned={s.status === "planned"}
         />
       ))}
     </div>
@@ -179,37 +134,37 @@ distillery bottle spirits/needle.pt --format onnx</pre>
       <a class="use" href="/cellar/needle">
         <span class="ico">🛠</span>
         <div class="use-title">An agent's tool-caller</div>
-        <div class="use-desc">Replace the function-calling round-trip to a frontier model. Sub-50ms on CPU.</div>
+        <div class="use-desc">Replace the function-calling round-trip to a hosted model. This is the task Needle was trained on.</div>
         <div class="use-recipe">recipe: <code>needle.tool-calling</code></div>
       </a>
       <a class="use" href="/cellar/pii-guard">
         <span class="ico">🔒</span>
         <div class="use-title">A PII redactor</div>
-        <div class="use-desc">Catch names, addresses, SSNs in prompts before they ever leave your terminal.</div>
-        <div class="use-recipe">recipe: <code>privacy.pii-guard</code></div>
+        <div class="use-desc">Catch names, addresses and card numbers in prompts before they leave your machine. Planned.</div>
+        <div class="use-recipe">recipe: <code>(none yet)</code></div>
       </a>
       <a class="use" href="/cellar/routor">
         <span class="ico">🎯</span>
         <div class="use-title">An intent classifier</div>
-        <div class="use-desc">Route incoming messages to the right downstream agent. 8M params, basically free.</div>
-        <div class="use-recipe">recipe: <code>routing.intent</code></div>
+        <div class="use-desc">Route incoming messages to the right downstream agent. Planned.</div>
+        <div class="use-recipe">recipe: <code>(none yet)</code></div>
       </a>
       <a class="use" href="#install">
         <span class="ico">📊</span>
         <div class="use-title">A SQL query parser</div>
-        <div class="use-desc">Natural-language → structured SQL, locally, without leaking your schema.</div>
-        <div class="use-recipe">recipe: <code>data.sql-parse</code> (waitlist)</div>
+        <div class="use-desc">Natural-language → structured SQL, run locally. An idea; the code has no SQL task.</div>
+        <div class="use-recipe">recipe: <code>(none yet)</code></div>
       </a>
       <a class="use" href="#install">
         <span class="ico">🧾</span>
         <div class="use-title">A receipt structurer</div>
-        <div class="use-desc">Photo / OCR text → JSON line items. Edge-runnable on a phone.</div>
-        <div class="use-recipe">recipe: <code>data.receipt-ner</code> (waitlist)</div>
+        <div class="use-desc">OCR text → JSON line items. An idea; the code has no receipt task.</div>
+        <div class="use-recipe">recipe: <code>(none yet)</code></div>
       </a>
       <a class="use" href="#install">
         <span class="ico">🧪</span>
         <div class="use-title">Your own idea</div>
-        <div class="use-desc">Write a recipe, point at a teacher, hit distill. Share the Spirit in the Cellar.</div>
+        <div class="use-desc">Write a recipe and distill. 0.1 supports tool calling with a Gemini teacher only.</div>
         <div class="use-recipe">recipe: <code>(start a new one)</code></div>
       </a>
     </div>
@@ -220,7 +175,7 @@ distillery bottle spirits/needle.pt --format onnx</pre>
   <!-- =============================================== -->
   <section class="flow wrap" id="anatomy">
     <h2 class="pixel-h section-title">🍾 Anatomy of a Spirit</h2>
-    <p class="section-sub">Every bottled Spirit is a single self-contained artifact. Hover the parts to see what each one is in ML terms.</p>
+    <p class="section-sub">A Spirit saved by <code>distillery distill</code> is one .pt file. Hover the parts to see what each one is in ML terms.</p>
 
     <div class="anatomy-grid">
       <div class="anatomy-art">
@@ -257,7 +212,7 @@ distillery bottle spirits/needle.pt --format onnx</pre>
       <div class="anatomy-list">
         <div class="anatomy-row" data-target="cork">
           <span class="aico">🟫</span>
-          <div><strong>Cork</strong> — the <code>Recipe</code>. Sealed, signed config that produced this Spirit. You can re-distill from it byte-for-byte.</div>
+          <div><strong>Cork</strong> — the <code>Recipe</code>. The config that produced this Spirit, stored in the file. It is not signed, and a re-run gives a somewhat different model because the teacher and training are random.</div>
         </div>
         <div class="anatomy-row" data-target="neck">
           <span class="aico">🧷</span>
@@ -265,15 +220,15 @@ distillery bottle spirits/needle.pt --format onnx</pre>
         </div>
         <div class="anatomy-row" data-target="glass">
           <span class="aico">🪟</span>
-          <div><strong>Glass</strong> — the <code>bottling format</code>. PyTorch, ONNX, or GGUF wrapper around the weights.</div>
+          <div><strong>Glass</strong> — the <code>bottling format</code>. PyTorch file or ONNX file around the weights. GGUF is planned. The ONNX file holds the network only.</div>
         </div>
         <div class="anatomy-row" data-target="liquid">
           <span class="aico">🟧</span>
-          <div><strong>Amber</strong> — the <code>trained weights</code>. The actual model parameters. Darker = higher proof.</div>
+          <div><strong>Amber</strong> — the <code>trained weights</code>. The actual model parameters.</div>
         </div>
         <div class="anatomy-row" data-target="label">
           <span class="aico">📝</span>
-          <div><strong>Label</strong> — the <code>Tasting Notes</code>. Name, vintage, batch, headline proof. Auto-generated, honest.</div>
+          <div><strong>Label</strong> — the <code>Tasting Notes</code>. The scores from the held-out examples, saved in the file.</div>
         </div>
       </div>
     </div>
@@ -284,17 +239,17 @@ distillery bottle spirits/needle.pt --format onnx</pre>
   <!-- =============================================== -->
   <section class="flow wrap" id="vocabulary">
     <h2 class="pixel-h section-title">📜 The Vocabulary</h2>
-    <p class="section-sub">Every term means something concrete. Each maps to an ML concept — and that's deliberate.</p>
+    <p class="section-sub">Each term maps to an ML concept.</p>
     <div class="vocab">
       <div class="vocab-row"><span class="vico">🌾</span><span class="term">Mash</span><span class="arrow">↔</span><span class="defn">training corpus the teacher generates from</span></div>
-      <div class="vocab-row"><span class="vico">📜</span><span class="term">Recipe</span><span class="arrow">↔</span><span class="defn">YAML config — versioned, forkable, reproducible</span></div>
-      <div class="vocab-row"><span class="vico">✂</span><span class="term">Cuts</span><span class="arrow">↔</span><span class="defn">train/val/test splits</span></div>
-      <div class="vocab-row"><span class="vico">🪜</span><span class="term">Heads · Hearts · Tails</span><span class="arrow">↔</span><span class="defn">filter quality — kept / borderline / discarded</span></div>
+      <div class="vocab-row"><span class="vico">📜</span><span class="term">Recipe</span><span class="arrow">↔</span><span class="defn">YAML config — versioned, forkable</span></div>
+      <div class="vocab-row"><span class="vico">✂</span><span class="term">Cuts</span><span class="arrow">↔</span><span class="defn">the train / held-out split (90 / 10 for Needle)</span></div>
+      <div class="vocab-row"><span class="vico">🪜</span><span class="term">Hearts · Heads · Tails</span><span class="arrow">↔</span><span class="defn">training examples / held-out examples / hard cases (Tails: not in the code yet)</span></div>
       <div class="vocab-row"><span class="vico">🔥</span><span class="term">The Still</span><span class="arrow">↔</span><span class="defn">the training run itself</span></div>
       <div class="vocab-row"><span class="vico">📈</span><span class="term">Proof</span><span class="arrow">↔</span><span class="defn">held-out accuracy. higher = more concentrated</span></div>
-      <div class="vocab-row"><span class="vico">📝</span><span class="term">Tasting Notes</span><span class="arrow">↔</span><span class="defn">auto-generated eval report — strengths, weaknesses, samples</span></div>
-      <div class="vocab-row"><span class="vico">🛢</span><span class="term">Aging in Casks</span><span class="arrow">↔</span><span class="defn">continued training / RLHF / refresh</span></div>
-      <div class="vocab-row"><span class="vico">🍾</span><span class="term">Bottling</span><span class="arrow">↔</span><span class="defn">export — .pt / .onnx / .gguf / .wasm</span></div>
+      <div class="vocab-row"><span class="vico">📝</span><span class="term">Tasting Notes</span><span class="arrow">↔</span><span class="defn">the evaluation report — metrics and sample predictions</span></div>
+      <div class="vocab-row"><span class="vico">🛢</span><span class="term">Aging in Casks</span><span class="arrow">↔</span><span class="defn">continued training on a new Mash (not in the code yet)</span></div>
+      <div class="vocab-row"><span class="vico">🍾</span><span class="term">Bottling</span><span class="arrow">↔</span><span class="defn">export — .pt or .onnx (GGUF and WASM planned)</span></div>
       <div class="vocab-row"><span class="vico">🏛</span><span class="term">The Cellar</span><span class="arrow">↔</span><span class="defn">your (or the public) library of Spirits</span></div>
     </div>
   </section>
@@ -311,10 +266,10 @@ distillery bottle spirits/needle.pt --format onnx</pre>
         <div class="support-title">Star the repo</div>
         <div class="support-desc">Free, takes one click. Signal helps me prioritize what to build next.</div>
       </a>
-      <a class="support-card" href="https://github.com/Lumi-node/distillarium/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">
+      <a class="support-card" href="https://github.com/Lumi-node/distillarium/blob/master/CONTRIBUTING.md" target="_blank" rel="noopener">
         <span class="sico">🍾</span>
         <div class="support-title">Distill a Spirit</div>
-        <div class="support-desc">Write a recipe, distill, share. Every public Spirit ships with full Tasting Notes — including the failure cases.</div>
+        <div class="support-desc">Write a recipe, distill, share. List the Spirit's scores and sample predictions, failures included.</div>
       </a>
       <a class="support-card" href="mailto:aeyoung.ts@gmail.com?subject=Distillery%20-%20enterprise%20inquiry">
         <span class="sico">💌</span>
@@ -324,8 +279,7 @@ distillery bottle spirits/needle.pt --format onnx</pre>
     </div>
 
     <div class="lab-note">
-      <p><strong>This is not a SaaS.</strong> The CLI is free, runs locally, uses your own teacher API key, and produces models you own. Nothing reports back to us. The "Cellar" is just a public showcase you can opt into.</p>
-      <p style="margin-top: 12px;">Built on top of the Research Radar pipeline — an autonomous research-to-product system. The Spirit you're looking at <a href="/cellar/needle">(Needle)</a> started life as a Show HN paper that the Radar surfaced last Tuesday.</p>
+      <p><strong>This is not a SaaS.</strong> The CLI is free, runs locally and uses your own teacher API key. The package sends nothing anywhere except the teacher requests. The "Cellar" is a catalogue page on this site.</p>
     </div>
   </section>
 </Base>

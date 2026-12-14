@@ -3,35 +3,34 @@ import Base from "../layouts/Base.astro";
 ---
 <Base
   title="How distillation works · The Distillery"
-  description="The engineering — teacher-student setup, synthetic data generation, the attention-only student architecture, label-leakage gotchas, and how Tasting Notes are computed."
+  description="What happens in one distillery distill run: the teacher writes examples, a small transformer is trained on them, and it is scored on held-out examples."
 >
   <article class="wrap learn">
     <header class="learn-head">
-      <p class="kicker">⚙ The Engineering</p>
+      <p class="kicker">⚙ The engineering</p>
       <h1 class="pixel-h">How it works</h1>
-      <p class="lede">Distillation isn't magic — it's <strong>synthetic data + a small network + a careful eval loop</strong>. This page walks through every stage of what happens when you run <code>distillery distill</code>.</p>
+      <p class="lede">A run is <strong>synthetic examples from a teacher, a small network trained on them, and a score on examples it did not train on</strong>. This page walks through each stage of <code>distillery distill</code>.</p>
     </header>
 
     <!-- THE FIVE STAGES OVERVIEW -->
     <section>
-      <h2>The five stages, end-to-end</h2>
+      <h2>The stages, end to end</h2>
       <pre class="diagram">
    ┌─────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
    │ Recipe  │ ─→ │ Teacher  │ ─→ │ Tokenize │ ─→ │  Still   │ ─→ │ Tasting  │ ─→ Spirit
    │ (YAML)  │    │  → Mash  │    │  + Split │    │ (8 ep.)  │    │  Notes   │   (.pt)
    └─────────┘    └──────────┘    └──────────┘    └──────────┘    └──────────┘
        ↑              ↑                ↑               ↑                ↑
-   you write     Gemini Flash      WordPiece       PyTorch         held-out
-   it once        ~$0.30/1k        4k vocab        5090            100 ex.
-       │              │                │               │                │
-       └──── 30 sec ──┴── 20-30 min ───┴── 1 min ──────┴── 3 min ──────┘
-                     wall-clock for the reference Needle Spirit</pre>
+   you write     Gemini 2.5       WordPiece       PyTorch         held-out
+   it once       Flash            tokenizer       (CPU or GPU)    100 examples
+
+   The recipe header records about 27 minutes and about $0.30 of Gemini usage for one Needle run.</pre>
     </section>
 
     <!-- STAGE 1: RECIPE -->
     <section>
       <h2>Stage 1 · The Recipe</h2>
-      <p>Every distillation run is fully defined by a single YAML file. No hidden state, no flags, no environment quirks.</p>
+      <p>A run is set by one YAML file plus the teacher's API key. Some fields are not read yet: <code>teacher.temperature</code>, <code>still.optimizer</code>, <code>still.grad_clip</code>, <code>tasting.decode</code> and <code>bottling</code> (the code uses AdamW, clip 1.0, tasting temperature 0.7 and a JSON-character mask).</p>
 <pre class="code"><span class="key">name</span>: needle.tool-calling
 <span class="key">version</span>: 1
 
@@ -62,15 +61,15 @@ import Base from "../layouts/Base.astro";
 <span class="key">tasting</span>:                    <span class="com"># held-out evaluation</span>
   <span class="key">metrics</span>: [tool_name_accuracy, arg_key_f1, exact_call_accuracy]
   <span class="key">held_out</span>: 100</pre>
-      <p>The Recipe is the contract. Two people with the same Recipe + the same teacher API key get statistically equivalent Spirits. That's the reproducibility property.</p>
+      <p>The Recipe is saved inside the Spirit file. A re-run is not identical: the teacher's output and the training order are random.</p>
     </section>
 
     <!-- STAGE 2: TEACHER -> MASH -->
     <section>
       <h2>Stage 2 · The Mash — synthetic data from the teacher</h2>
-      <p>This is the most important and most misunderstood step. We ask the teacher to <strong>generate</strong> examples of (input, output) pairs for our task.</p>
+      <p>The teacher is asked to <strong>generate</strong> examples of (request, tools offered, correct call) for the task. A Spirit can only be as good as these examples.</p>
       <p>For tool calling, each batch looks like:</p>
-<pre class="code"><span class="com"># Prompt sent to Gemini Flash</span>
+<pre class="code"><span class="com"># Shape of the request to Gemini (the exact prompt is in teacher/gemini.py)</span>
 You are a data generator for training a small function-calling model.
 Available tools: <span class="str">[send_message, set_timer, get_weather, ...]</span>
 
@@ -85,27 +84,27 @@ Diverse phrasing. Vary contact names, times, etc.</pre>
   <span class="key">tools</span>: [&#123;name: log_health_metric, params: ...&#125;, &#123;name: send_message, params: ...&#125;, ...],
   <span class="key">target_call</span>: [&#123;name: log_health_metric, args: &#123;metric: weight, value: 75&#125;&#125;] &#125;</pre>
 
-      <p>For 1000 examples we make ~100 batched calls (~10 examples each) at temperature 0.9 for diversity. <strong>Cost: about $0.30 in Gemini Flash. Time: 20-30 minutes.</strong></p>
+      <p>For 1,000 examples the recipe asks for 10 examples per call, so at least 100 calls. The recipe header records about $0.30 of Gemini usage and about 27 minutes for a whole run; the repository has no run log.</p>
 
-      <p class="note">⚠ <strong>The non-obvious detail.</strong> Each training row needs the <em>available tools</em> AS DISTINCT FROM the <em>target call</em>. If the student is shown only the target tool, it learns to predict the tool name from the input — but never learns to choose between alternatives. That's a label leak. We caught and fixed exactly this bug while building the reference Needle Spirit.</p>
+      <p class="note"><strong>One detail.</strong> Each training row keeps the <em>tools offered</em> separate from the <em>target call</em>, and the student is shown the offered tools through the schema input. If it saw only the target tool, it would learn to name a tool from the request without choosing between alternatives.</p>
     </section>
 
     <!-- STAGE 3: TOKENIZE + SPLIT -->
     <section>
       <h2>Stage 3 · Tokenize and cut</h2>
-      <p>We train a tiny WordPiece tokenizer (4096 vocab) on the full corpus — utterances, tool definitions, target calls. This keeps the student's embedding table small (4096 × 384 = ~1.5M params just for embeddings).</p>
+      <p>A WordPiece tokenizer with a vocabulary of up to 4,096 tokens is trained on the full corpus: requests, tool names and target calls. On Needle's corpus it ended with 3,482 tokens. Each of the three embedding and output tables is vocabulary × 384 (about 1.3M parameters).</p>
       <p>The data is then split into <strong>cuts</strong>:</p>
       <ul class="bullets">
         <li><strong>Hearts (90%)</strong> — the train set. The model sees these during training.</li>
         <li><strong>Heads (10%)</strong> — the held-out eval set. Never seen during training. Used to compute Tasting Notes.</li>
-        <li><strong>Tails</strong> — in the future, borderline / hard examples we flag for human review.</li>
+        <li><strong>Tails</strong> — planned: hard examples set aside for review. Not in the code.</li>
       </ul>
     </section>
 
     <!-- STAGE 4: THE STILL -->
     <section>
       <h2>Stage 4 · The Still — the actual training</h2>
-      <p>The student is an <strong>attention-only transformer</strong>. We replaced the standard feedforward block (FFN) with a Gated Linear Unit (GLU). This shaves parameters and matches our empirical finding that attention does most of the heavy lifting on structured tasks like tool calling.</p>
+      <p>The student is a small transformer trained from random weights. Each layer has causal self-attention over the request and call, cross-attention to the offered tools, and a gated feed-forward block (GLU with GELU) in place of the usual feed-forward block. Positions are learned absolute embeddings.</p>
 
       <h3 style="margin-top: 24px;">Student architecture (one block)</h3>
 <pre class="diagram">
@@ -113,7 +112,7 @@ Diverse phrasing. Vary contact names, times, etc.</pre>
          ↓                                  ↓
   ┌─────────────┐                    ┌──────────────┐
   │ Embeddings  │                    │ Embeddings   │
-  │ + RoPE      │                    │              │
+  │ + positions │                    │ + positions  │
   └──────┬──────┘                    └──────┬───────┘
          ↓                                  │
   ┌─────────────┐                           │
@@ -127,8 +126,8 @@ Diverse phrasing. Vary contact names, times, etc.</pre>
   └────────────────────┬────────────────────┘
                        ↓
               ┌────────────────┐
-              │ GLU block      │   ←  replaces FFN
-              │ down(GELU(up)*gate) │  more params/FLOPs efficient
+              │ GLU block      │   ←  in place of a plain FFN
+              │ down(GELU(gate(x)) * up(x)) │
               └────────┬───────┘
                        ↓
                     output</pre>
@@ -146,13 +145,13 @@ for batch in dataloader:
     loss.backward()
     optimizer.step()</pre>
 
-      <p>8 epochs at batch 16, lr 3e-4 with AdamW. On a single RTX 5090 this run takes <strong>~3 minutes</strong>. Loss curve drops from 4.65 to 0.73.</p>
+      <p>8 epochs at batch 16, lr 3e-4 with AdamW and gradient clipping at 1.0. The mean loss per epoch recorded for Needle falls from 4.65 to 0.73 in the catalogue; the checkpoint offered for download ends at 0.71. Training time was not recorded.</p>
     </section>
 
     <!-- STAGE 5: TASTING NOTES -->
     <section>
       <h2>Stage 5 · Tasting Notes</h2>
-      <p>After training, we run inference on the 100 held-out cuts and compute three metrics:</p>
+      <p>After training, the Spirit writes a call for each of the 100 held-out examples and three metrics are computed:</p>
 
       <table class="metric-table">
         <thead><tr><th>Metric</th><th>What it measures</th><th>Needle (this Spirit)</th></tr></thead>
@@ -160,7 +159,7 @@ for batch in dataloader:
           <tr>
             <td><strong>Tool-name accuracy</strong></td>
             <td>Did the model pick the right tool out of the catalog?</td>
-            <td>78% &nbsp;<span class="hint">(random baseline ~25%)</span></td>
+            <td>78% &nbsp;<span class="hint">(one run; recorded in cellar.json)</span></td>
           </tr>
           <tr>
             <td><strong>Arg-key F1</strong></td>
@@ -175,21 +174,21 @@ for batch in dataloader:
         </tbody>
       </table>
 
-      <p>Plus a <strong>samples table</strong> — the first 8 held-out predictions with their gold values, so you can eyeball where it succeeds and fails. <em>Every Spirit ships with its failure cases.</em></p>
+      <p>The notes also keep up to 8 sample predictions with their gold values, hits and misses, so you can see where it fails.</p>
     </section>
 
     <!-- BOTTLING -->
     <section>
-      <h2>Stage 6 (optional) · Bottling for deployment</h2>
-      <p>The trained Spirit is just a PyTorch <code>.pt</code> file (model weights + tokenizer + Recipe). For production deployment we re-pack it:</p>
+      <h2>Stage 6 (optional) · Bottling</h2>
+      <p>A trained Spirit is a PyTorch <code>.pt</code> file (weights, tokenizer, Recipe, scores). Two export formats are implemented:</p>
 
       <table class="metric-table">
-        <thead><tr><th>Format</th><th>Size</th><th>Runs on</th><th>Use when</th></tr></thead>
+        <thead><tr><th>Format</th><th>Contents</th><th>Status</th></tr></thead>
         <tbody>
-          <tr><td><strong>PyTorch</strong> .pt</td><td>249 MB</td><td>Python anywhere</td><td>Default; training continuation</td></tr>
-          <tr><td><strong>ONNX</strong></td><td>~100 MB</td><td>Most runtimes: CPU/GPU/edge</td><td>Cross-language inference (Rust, JS, Go, Java)</td></tr>
-          <tr><td><strong>GGUF</strong> q4</td><td>~25 MB</td><td>llama.cpp, mobile, embedded</td><td>Resource-constrained deployment</td></tr>
-          <tr><td><strong>WASM</strong></td><td>~50 MB</td><td>The browser</td><td>Run entirely client-side, no backend</td></tr>
+          <tr><td><strong>PyTorch</strong> .pt</td><td>weights, tokenizer, recipe, scores</td><td>implemented; about 249 MB for Needle (a training checkpoint)</td></tr>
+          <tr><td><strong>ONNX</strong></td><td>the network only; tokenizer and decoding loop stay in Python</td><td>implemented, needs <code>distillarium[onnx]</code>; not run on Needle</td></tr>
+          <tr><td><strong>GGUF</strong></td><td>—</td><td>planned</td></tr>
+          <tr><td><strong>WASM</strong></td><td>—</td><td>planned</td></tr>
         </tbody>
       </table>
     </section>
@@ -199,10 +198,10 @@ for batch in dataloader:
       <h2>What's NOT solved yet (the honest part)</h2>
       <ul class="bullets">
         <li><strong>Argument-value accuracy.</strong> 3% exact-call is rough — the WordPiece tokenizer splits JSON values awkwardly. Byte-level BPE is the v0.2 fix.</li>
-        <li><strong>Only one teacher backend.</strong> Gemini Flash is wired. Claude and OpenAI providers are stubs.</li>
-        <li><strong>Single-shot recipes.</strong> No iterative refinement yet — you can't say "regenerate just the failed examples and retrain on the union."</li>
-        <li><strong>No quantization-aware training.</strong> We bottle to q4 GGUF post-hoc, which loses accuracy. v0.4 will train aware.</li>
-        <li><strong>Tasting Notes are statistical.</strong> They don't catch semantic failures (predicting "Twitter" instead of "Instagram"). LLM-as-judge eval is on the roadmap.</li>
+        <li><strong>Only one teacher backend.</strong> Gemini is wired. Claude and OpenAI are not in the code.</li>
+        <li><strong>Single-shot recipes.</strong> No iterative refinement: you cannot regenerate only the failed examples and retrain on the union.</li>
+        <li><strong>No quantization.</strong> GGUF export and quantization-aware training are planned, not implemented.</li>
+        <li><strong>No public benchmark.</strong> The 100 held-out examples come from the same teacher as the training data, so the scores measure agreement with Gemini on its own synthetic requests. A loader for the Berkeley Function Calling Leaderboard exists with no score yet.</li>
       </ul>
     </section>
 

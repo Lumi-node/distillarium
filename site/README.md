@@ -1,6 +1,6 @@
-# thedistillery.run — site
+# distillarium.app — site
 
-Static site for The Distillery, built with Astro 5. Deploys to Cloudflare Pages.
+Static site for distillarium.app, built with Astro 5. Deploys to Cloudflare Pages.
 
 ## Local dev
 
@@ -24,11 +24,11 @@ npm run preview  # local preview of the build output
 
 1. Push this repo to GitHub
 2. In Cloudflare dashboard → Pages → Create project → Connect to Git
-3. Build command: `cd site && npm install && npm run build`
+3. Build command: `cd site && npm ci && npm run build`
 4. Build output directory: `site/dist`
-5. Add custom domain: `thedistillery.run`
+5. Add custom domain: `distillarium.app`
 
-After that, every push to `main` triggers a deploy.
+The workflow `.github/workflows/deploy-site.yml` deploys on a push to a branch named `main`; this repository's default branch is `master`.
 
 ### Or via wrangler CLI
 
@@ -78,5 +78,5 @@ Model `.pt` files live in Cloudflare R2. Update the `downloads.*.url` field in
 `cellar.json` to point at the R2 public URL when a Spirit is ready to ship.
 
 ```
-https://r2.thedistillery.run/spirits/needle-v1.pt
+https://r2.distillarium.app/needle-0.1.0.pt
 ```

@@ -3,13 +3,13 @@ import Base from "../layouts/Base.astro";
 ---
 <Base
   title="Use cases · The Distillery"
-  description="Concrete things people are distilling — tool calling, PII, intent classification, query parsing, OCR structuring, plus the patterns that distinguish good from bad fits."
+  description="Candidate tasks for distillation: tool calling (built), and PII, intent classification, SQL, receipts and code explanation (not built), with the pattern that separates good fits from bad."
 >
   <article class="wrap learn">
     <header class="learn-head">
       <p class="kicker">🧪 The Gallery</p>
       <h1 class="pixel-h">Use cases</h1>
-      <p class="lede">Six concrete tasks people are distilling, plus the pattern that connects them. If your task fits the pattern, distillation will probably work. If it doesn't, don't force it.</p>
+      <p class="lede">Six candidate tasks, plus the pattern that connects them. Only the first has a Spirit; the others are ideas. If your task fits the pattern, distillation may work. If it does not, do not force it.</p>
     </header>
 
     <!-- THE PATTERN -->
@@ -37,7 +37,7 @@ import Base from "../layouts/Base.astro";
 
     <!-- THE GALLERY -->
     <section>
-      <h2>Six examples</h2>
+      <h2>Six candidates</h2>
 
       <div class="use-cards">
 
@@ -47,12 +47,12 @@ import Base from "../layouts/Base.astro";
             <span class="card-ico">🛠</span>
             <div>
               <h3>Tool calling for agents</h3>
-              <span class="card-status shipped">✓ shipped · 78° proof</span>
+              <span class="card-status shipped">✓ built · 78° proof (one run)</span>
             </div>
           </div>
-          <p><strong>Problem:</strong> Your agent makes a Gemini/Claude call for every tool-routing decision. At 10 turns per session × 1000 sessions/day × $0.001/call = $10/day per workflow. And the latency adds up.</p>
-          <p><strong>Why distill:</strong> Tool calling is the canonical narrow-and-repeated task. The student just needs to look at the utterance + the catalog and emit a JSON call. A 20M model does this in 45 ms on CPU.</p>
-          <p><strong>Reference Spirit:</strong> <a href="/cellar/needle"><code>needle.tool-calling</code></a> — 20.7M params, 15 tool categories, $0.30 to distill.</p>
+          <p><strong>Problem:</strong> Your agent makes a Gemini/Claude call for every tool-routing decision. Every call is billed and adds a network round trip.</p>
+          <p><strong>Why distill:</strong> Tool calling is the canonical narrow-and-repeated task. The student just needs to look at the utterance + the catalog and emit a JSON call. Needle is a 20.7M-parameter model that does this; its CPU speed has not been measured.</p>
+          <p><strong>Reference Spirit:</strong> <a href="/cellar/needle"><code>needle.tool-calling</code></a> — 20.7M params, a catalogue of 15 tools, about $0.30 of Gemini usage per run (recipe header).</p>
         </article>
 
         <!-- 2. PII redaction -->
@@ -61,12 +61,12 @@ import Base from "../layouts/Base.astro";
             <span class="card-ico">🔒</span>
             <div>
               <h3>PII redaction at the edge</h3>
-              <span class="card-status shipped">✓ shipped · 82° proof</span>
+              <span class="card-status coming">○ planned · no recipe</span>
             </div>
           </div>
           <p><strong>Problem:</strong> You want to send user prompts to a frontier LLM, but compliance says "don't ship PII." Regex misses everything (slang names, obfuscated emails, context-dependent identifiers).</p>
-          <p><strong>Why distill:</strong> Detection is local-only (the prompt never leaves the box). Sub-50ms means you can run it inline without adding perceptible latency.</p>
-          <p><strong>Reference Spirit:</strong> <a href="/cellar/pii-guard"><code>pii-guard</code></a> — 14M params, 0.82 F1.</p>
+          <p><strong>Why distill:</strong> Detection is local-only (the prompt never leaves the box). A small model could run inline; its speed would need measuring.</p>
+          <p><strong>Status:</strong> <a href="/cellar/pii-guard"><code>pii-guard</code></a> is a catalogue entry only. It has no recipe, weights or measurements.</p>
         </article>
 
         <!-- 3. Intent classifier -->
@@ -75,12 +75,12 @@ import Base from "../layouts/Base.astro";
             <span class="card-ico">🎯</span>
             <div>
               <h3>Intent classifier / agent router</h3>
-              <span class="card-status shipped">✓ shipped · 74° proof</span>
+              <span class="card-status coming">○ planned · no recipe</span>
             </div>
           </div>
           <p><strong>Problem:</strong> Your support chatbot needs to route incoming messages — "billing question? bug report? feature request?" — to the right team. You currently use a frontier model for this trivial decision.</p>
-          <p><strong>Why distill:</strong> Intent classification is what BERT was good at five years ago. You don't need 1.5T parameters to tell billing apart from bugs. 8M will do.</p>
-          <p><strong>Reference Spirit:</strong> <a href="/cellar/routor"><code>routor</code></a> — 8M params, multi-label macro-F1 0.74.</p>
+          <p><strong>Why distill:</strong> Intent classification is what BERT was good at five years ago. A small model may be enough to tell billing apart from bugs.</p>
+          <p><strong>Status:</strong> <a href="/cellar/routor"><code>routor</code></a> is a catalogue entry only. It has no recipe, weights or measurements.</p>
         </article>
 
         <!-- 4. SQL query parser -->
@@ -89,12 +89,12 @@ import Base from "../layouts/Base.astro";
             <span class="card-ico">📊</span>
             <div>
               <h3>Natural language → SQL</h3>
-              <span class="card-status coming">○ coming v0.2</span>
+              <span class="card-status coming">○ idea · not in the code</span>
             </div>
           </div>
           <p><strong>Problem:</strong> Your data product lets users ask questions in English. You can pipe them through GPT, but (a) your schema leaks to OpenAI, (b) the round-trip ruins interactivity, (c) the bill scales linearly with active users.</p>
-          <p><strong>Why distill:</strong> A schema-aware student trained on your specific data model converges fast. Locally hosted = no schema leak. Latency-cheap = autocomplete-quality UX.</p>
-          <p><strong>The recipe:</strong> <code>data.sql-parse</code> — teacher emits (question, schema_excerpt, target_sql) triples. Student is schema-conditioned via cross-attention (same as Needle).</p>
+          <p><strong>Why distill:</strong> A student trained on your own data model and run locally would not send the schema to a provider.</p>
+          <p><strong>Sketch:</strong> the teacher would write (question, schema excerpt, target SQL) triples and the student would read the schema by cross-attention as Needle reads its tools. No such recipe or teacher prompt exists yet.</p>
         </article>
 
         <!-- 5. Receipt structurer -->
@@ -103,12 +103,12 @@ import Base from "../layouts/Base.astro";
             <span class="card-ico">🧾</span>
             <div>
               <h3>Receipt / form structurer</h3>
-              <span class="card-status coming">○ coming v0.2</span>
+              <span class="card-status coming">○ idea · not in the code</span>
             </div>
           </div>
           <p><strong>Problem:</strong> Expense apps need to turn OCR text → structured line items. Vendors charge per-page; latency means users wait while their phone uploads to your backend.</p>
-          <p><strong>Why distill:</strong> On-device inference (via GGUF or browser-WASM) means scan-to-structured happens before the user looks up from their phone. Privacy + speed + zero per-call cost.</p>
-          <p><strong>The recipe:</strong> <code>data.receipt-ner</code> — teacher generates synthetic receipt OCR text + the gold parse. Student learns the mapping at &lt;25 MB quantized.</p>
+          <p><strong>Why distill:</strong> On-device inference would keep receipts off a backend. GGUF and WASM export, which that needs, are planned and not implemented.</p>
+          <p><strong>Sketch:</strong> the teacher would write receipt OCR text with its gold parse. No such recipe exists yet.</p>
         </article>
 
         <!-- 6. Code explanation -->
@@ -121,8 +121,8 @@ import Base from "../layouts/Base.astro";
             </div>
           </div>
           <p><strong>Problem:</strong> You want "hover for an English explanation" in your IDE plugin. Shipping every hover to an LLM is wasteful — most code is mundane and the explanations are repetitive.</p>
-          <p><strong>Why distill:</strong> Inline IDE features need millisecond response. A 30M-param explainer fine-tuned on a teacher's outputs can answer "what does this function do?" without leaving the editor.</p>
-          <p><strong>Status:</strong> No reference Spirit yet — but the pattern fits and the recipe is straightforward. Build it and share?</p>
+          <p><strong>Why distill:</strong> Inline IDE features need millisecond response. Explaining code is open-ended text generation, which a Spirit is not suited to; this one may not fit.</p>
+          <p><strong>Status:</strong> No Spirit and no recipe.</p>
         </article>
 
       </div>
@@ -148,7 +148,7 @@ import Base from "../layouts/Base.astro";
         </div>
         <div class="anti">
           <h3>✗ Multi-step reasoning</h3>
-          <p>Chain-of-thought is a property of scale. A 20M model can't do 6-step deductions reliably. Use the teacher; distill the <em>final step</em> if that's narrow and repeatable.</p>
+          <p>A model this small is unlikely to do multi-step deduction reliably; this has not been tested here. Use the teacher; distill the <em>final step</em> if that's narrow and repeatable.</p>
         </div>
       </div>
     </section>
@@ -159,7 +159,7 @@ import Base from "../layouts/Base.astro";
       <p>Answer these four questions honestly:</p>
       <ol class="checklist">
         <li><strong>Can you describe the task as a single function signature?</strong> If "given X, return Y" works, ✓.</li>
-        <li><strong>Will you call it more than a few thousand times?</strong> Setup is ~$0.30 + 30 min of GPU. You need volume to recoup.</li>
+        <li><strong>Will you call it more than a few thousand times?</strong> Needle's run cost about $0.30 of Gemini usage and 27 minutes (recipe header). You need volume to recoup the setup.</li>
         <li><strong>Do you have ~100 hand-labeled examples for the eval cut?</strong> Without these, you can't measure proof. (You don't need 1000 training examples — the teacher generates those.)</li>
         <li><strong>Does the teacher itself do this task well?</strong> A student can match the teacher; it can't exceed it. If GPT/Claude/Gemini struggles, distillation won't help.</li>
       </ol>

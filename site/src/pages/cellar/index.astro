@@ -5,13 +5,13 @@ import cellar from "../../data/cellar.json";
 ---
 <Base
   title="The Cellar — Public Spirits · The Distillery"
-  description="Browse community-distilled Spirits. Every one ships with full Tasting Notes."
+  description="The Spirits in the catalogue. Needle has recorded scores; the other three are plans."
 >
   <section class="wrap" style="padding: 50px 0;">
     <h1 class="pixel-h" style="font-size: 36px; color: var(--brass); margin-bottom: 8px;">🍾 The Cellar</h1>
     <p style="opacity: 0.75; max-width: 600px; margin-bottom: 32px;">
-      Public Spirits, sorted by proof. Click any bottle for full Tasting Notes,
-      the Recipe that produced it, and download links.
+      The catalogue lists Needle, which has recorded scores, and three planned Spirits that have no
+      recipe, weights or measurements. Open a bottle for its scores, sample predictions and download.
     </p>
 
     <div class="cellar-grid">
@@ -25,6 +25,7 @@ import cellar from "../../data/cellar.json";
           paramsM={s.params_m}
           color={s.color}
           author={s.author}
+          planned={s.status === "planned"}
         />
       ))}
     </div>

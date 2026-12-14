@@ -11,6 +11,7 @@ export function getStaticPaths() {
 
 const { spirit } = Astro.props;
 const proof = spirit.proof;
+const planned = spirit.status === "planned";
 const fillTopPct = Math.max(15, 100 - proof);
 ---
 <Base
@@ -58,7 +59,7 @@ const fillTopPct = Math.max(15, 100 - proof);
             · {spirit.vintage} ·
           </text>
           <text x="120" y="253" font-family="monospace" font-size="9" font-weight="bold" text-anchor="middle" fill="#2a1810">
-            ★ {proof} PROOF ★
+            {planned ? "PLANNED" : `★ ${proof} PROOF ★`}
           </text>
         </svg>
         <div class="vintage-tag">VINTAGE {spirit.vintage} · BATCH #{spirit.batch}</div>
@@ -70,15 +71,14 @@ const fillTopPct = Math.max(15, 100 - proof);
         <div class="subtitle">⚙ {spirit.tagline} Spirit</div>
         <p class="desc">{spirit.description}</p>
         <div class="badges">
-          <span class="badge gold">★ {proof} PROOF</span>
-          <span class="badge green">PASSED CUTS</span>
+          {planned
+            ? <span class="badge">PLANNED · NOT MEASURED</span>
+            : <span class="badge gold">★ {proof} PROOF</span>}
           <span class="badge amber">{spirit.params_m}M PARAMS</span>
-          <span class="badge">CPU-RUNNABLE</span>
         </div>
         <div class="actions">
-          <a href="#download" class="btn">Download Bottle</a>
-          <a href="#recipe" class="btn btn-secondary">View Recipe</a>
-          <a href="#" class="btn btn-ghost">Fork Recipe</a>
+          <a href="#download" class="btn">Download</a>
+          {!planned && <a href="https://github.com/Lumi-node/distillarium/blob/master/distillery_pkg/recipes/needle.tool-calling-v1.yaml" class="btn btn-secondary">View recipe</a>}
         </div>
       </div>
     </div>
@@ -87,8 +87,8 @@ const fillTopPct = Math.max(15, 100 - proof);
     <div class="stat-grid">
       <div class="stat-card">
         <div class="label">{spirit.proof_metric}</div>
-        <div class="num">{proof}%</div>
-        <div class="sub">on held-out cuts</div>
+        <div class="num">{planned ? "n/a" : `${proof}%`}</div>
+        <div class="sub">{planned ? "planned, not measured" : "on 100 held-out examples, one run"}</div>
       </div>
       {spirit.arg_key_f1 !== undefined && (
         <div class="stat-card">
@@ -104,11 +104,6 @@ const fillTopPct = Math.max(15, 100 - proof);
           <div class="sub">8 epochs</div>
         </div>
       )}
-      <div class="stat-card">
-        <div class="label">Compression</div>
-        <div class="num">{spirit.compression_ratio}</div>
-        <div class="sub">{spirit.teacher_params} → {spirit.params_m}M</div>
-      </div>
     </div>
 
     {spirit.tasting_notes && (
@@ -157,7 +152,8 @@ const fillTopPct = Math.max(15, 100 - proof);
     {spirit.loss_curve && (
       <section class="frame" data-title="📉 Training Curve">
         <h2 style="color: var(--brass); font-size: 20px; margin-bottom: 8px;">Distillation Run</h2>
-        <p style="opacity: 0.85; margin-bottom: 12px;">8 epochs over distilled examples. Final loss: <strong>{spirit.final_loss}</strong>.</p>
+        <p style="opacity: 0.85; margin-bottom: 12px;">Mean training loss per epoch over 8 epochs. Final loss recorded here: <strong>{spirit.final_loss}</strong>.</p>
+        {spirit.scores_note && <p style="opacity: 0.7; margin-bottom: 12px; font-size: 13px;">{spirit.scores_note}</p>}
         <div class="curve-frame">
           <svg viewBox="0 0 800 180" preserveAspectRatio="none" style="width: 100%; height: 180px;">
             {/* Grid lines */}
@@ -193,26 +189,26 @@ const fillTopPct = Math.max(15, 100 - proof);
         {spirit.source_paper && (
           <div class="step"><strong>Source paper:</strong> <a href={spirit.source_paper}>{spirit.source_paper_title}</a></div>
         )}
-        <div class="step"><strong>Teacher:</strong> <code>{spirit.teacher}</code> ({spirit.teacher_params} params)</div>
-        <div class="step"><strong>Recipe:</strong> <code>{spirit.recipe}</code></div>
-        <div class="step"><strong>Distilled:</strong> {spirit.distilled_at} by The Distillery v0.1 engine</div>
+        <div class="step"><strong>Teacher:</strong> <code>{spirit.teacher}</code></div>
+        <div class="step"><strong>Recipe:</strong> <code>{spirit.recipe}</code>{planned && " (not in the repository)"}</div>
+        <div class="step"><strong>Distilled:</strong> {spirit.distilled_at} (date as recorded in the catalogue)</div>
         <div class="step"><strong>Author:</strong> {spirit.author}</div>
       </div>
     </section>
 
     <section class="frame" data-title="🍾 Bottling" id="download">
-      <h2 style="color: var(--brass); font-size: 20px; margin-bottom: 14px;">Download Bottle</h2>
-      <p style="opacity:0.85; margin-bottom:14px;">Self-contained — model weights, tokenizer, and recipe in a single artifact. No API key needed at inference.</p>
+      <h2 style="color: var(--brass); font-size: 20px; margin-bottom: 14px;">Download</h2>
+      <p style="opacity:0.85; margin-bottom:14px;">{planned ? "No file exists for this Spirit yet." : "The PyTorch file is a training checkpoint, not a saved Spirit: it holds weights, optimizer state and loss history, without the tokenizer or the recipe. A saved Spirit made by `distillery distill` holds all of them."}</p>
       <div class="dl-grid">
         {Object.entries(spirit.downloads).map(([fmt, info]) => (
           <div class="dl-card">
             <div class="fmt">{fmt.toUpperCase()}</div>
-            <div class="size">{info.size_mb} MB {!info.available && <span style="opacity:0.5;">(coming)</span>}</div>
+            <div class="size">{info.size_mb ? `${info.size_mb} MB` : ""} {!info.available && <span style="opacity:0.5;">(not available)</span>}</div>
             <div class="platform">{info.description}</div>
             {info.available ? (
               <a href={info.url} class="btn" style="width:100%; text-align:center;">Download</a>
             ) : (
-              <button class="btn btn-secondary" style="width:100%;" disabled>Coming soon</button>
+              <button class="btn btn-secondary" style="width:100%;" disabled>Not available</button>
             )}
           </div>
         ))}

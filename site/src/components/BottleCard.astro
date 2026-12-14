@@ -8,9 +8,10 @@ interface Props {
   paramsM: number;
   color: string;
   author: string;
+  planned?: boolean;
 }
 
-const { slug, name, tagline, proof, proofMetric, paramsM, color, author } = Astro.props;
+const { slug, name, tagline, proof, proofMetric, paramsM, color, author, planned = false } = Astro.props;
 
 // Liquid fill % capped to 88% so glass top is visible
 const fillTopPct = Math.max(15, 100 - proof);
@@ -36,8 +37,8 @@ const fillTopPct = Math.max(15, 100 - proof);
     <span>{paramsM}M params</span>
     <span>by {author}</span>
   </div>
-  <div class="bottle-proof" style={`--proof: ${proof}%`}></div>
-  <div class="bottle-proof-num">{proof} PROOF · {proofMetric}</div>
+  <div class="bottle-proof" style={`--proof: ${planned ? 0 : proof}%`}></div>
+  <div class="bottle-proof-num">{planned ? "PLANNED · not measured" : `${proof} PROOF · ${proofMetric}`}</div>
 </a>
 
 <style>

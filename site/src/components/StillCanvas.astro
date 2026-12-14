@@ -4,7 +4,7 @@
 // teacher + student identity cards, and a live proof gauge.
 ---
 <div class="still-frame">
-  <canvas id="still" width="540" height="420" aria-label="Live distillation animation: a copper still distills a teacher model into a smaller Spirit flask."></canvas>
+  <canvas id="still" width="540" height="420" aria-label="Animation of a copper still distilling a large teacher model into a smaller Spirit flask. The counters are illustrative, not live data."></canvas>
   <div class="telemetry">
     <div class="t"><span class="k">Teacher</span><span class="v" id="tel-teacher">Gemini 2.5</span></div>
     <div class="t"><span class="k">Examples</span><span class="v" id="tel-examples">0</span></div>
@@ -373,7 +373,7 @@
       ctx.fillText("GEMINI 2.5", tx + 10, ty + 34);
       ctx.fillStyle = PAL.spiritHi;
       ctx.font = "bold 10px monospace";
-      ctx.fillText("~1.5T parameters", tx + 10, ty + 48);
+      ctx.fillText("hosted, large", tx + 10, ty + 48);
 
       // STUDENT (top-right, amber accent)
       const sx = 322, sy = 18, sw = 200, sh = 56;
@@ -397,7 +397,7 @@
       // Vertically stacked between the two cards so nothing overlaps:
       //   "DISTILL"     ← label (top)
       //   ▶▶▶▶▶          ← animated chevrons (middle)
-      //   "~72,000×"    ← compression magnitude (bottom)
+      //   (blank)       ← was a compression ratio; the teacher size is not published
       const ax = tx + tw + 4;
       const colCx = (ax + sx) / 2;
       ctx.textAlign = "center";
@@ -426,7 +426,7 @@
       // Compression magnitude
       ctx.fillStyle = PAL.spiritHi;
       ctx.font = "bold 11px monospace";
-      ctx.fillText("~72,000×", colCx, 56);
+      ctx.fillText("", colCx, 56);
     }
 
     let lastDrip = 0;
